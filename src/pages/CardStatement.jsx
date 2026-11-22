@@ -6,9 +6,12 @@ import {
   currencyExact,
   formatMonth,
   UNASSIGNED,
-  countsTowardOwner,
-  ownerAmount,
 } from "../context/CreditCardContext";
+import { spendingSummary, statementPosition, EMI_PRINCIPAL, EMI_INTEREST, PROCESSING_FEE } from "../utils/cardLedger";
+import InfoTip from "../components/creditcards/InfoTip";
+import { HELP } from "../components/creditcards/PositionOverview";
+import { SpendingBreakdown } from "../components/creditcards/SpendingOverview";
+import EmiPlans from "../components/creditcards/EmiPlans";
 import Reveal from "../components/Reveal";
 import TransactionList from "../components/creditcards/TransactionList";
 import { CreditCardHeader } from "./CreditCardDashboard";
@@ -26,16 +29,28 @@ const dateLabel = (iso) =>
       })
     : "—";
 
-const Figure = ({ label, value, hue, format = currencyExact }) => {
+const Figure = ({ label, value, hue, tip, format = currencyExact, note }) => {
   if (value == null) return null;
   return (
     <div className="well p-3">
-      <p className="eyebrow" style={hue ? { color: hue } : undefined}>
+      <p className="eyebrow flex items-center gap-1.5" style={hue ? { color: hue } : undefined}>
         {label}
+        {tip && <InfoTip text={tip} />}
       </p>
-      <p className="tnum mt-1 text-[15px] font-medium text-hi">{format(value)}</p>
+      <p className="tnum mt-1 text-[15px] font-medium" style={{ color: hue || "var(--color-hi)" }}>
+        {format(value)}
+      </p>
+      {note && <p className="mt-0.5 text-[11px] leading-snug text-low">{note}</p>}
     </div>
   );
+};
+
+const STATEMENT_HELP = {
+  previousBalance: "What the last statement said you owed. Negative means it carried a credit.",
+  paymentsCredits: "Payments you made plus every credit the bank posted — refunds, cashback and EMI conversion reversals.",
+  purchases: "New debits the bank billed this cycle, as it prints them.",
+  feesInterest: "Fees, GST and interest, as the bank prints them.",
+  emiBilled: "Every EMI row on this statement: instalments, EMI interest and processing fees. The conversion itself is not included.",
 };
 
 const StatementBody = ({ cardId }) => {
@@ -57,11 +72,14 @@ const StatementBody = ({ cardId }) => {
   const rows = monthTransactions.filter((t) => t.cardId === cardId);
   const hue = cardHue(cardId);
 
-  const byOwner = {};
-  rows.filter(countsTowardOwner).forEach((txn) => {
-    const key = txn.ownerId || UNASSIGNED;
-    byOwner[key] = (byOwner[key] || 0) + ownerAmount(txn);
-  });
+  const spending = spendingSummary(rows, UNASSIGNED);
+  const byOwner = spending.byOwner;
+  const position = statementPosition(statement);
+  // Worked out from the rows, not the stored figure: statements imported
+  // before EMI conversions were recognised counted the conversion in it.
+  const emiBilled = rows
+    .filter((t) => [EMI_PRINCIPAL, EMI_INTEREST].includes(t.classification) || (t.isEMI && t.classification === PROCESSING_FEE))
+    .reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0);
 
   const reconciled = statement?.reconciliation === "RECONCILED";
   const mismatch = statement?.reconciliation === "MISMATCH";
@@ -161,19 +179,58 @@ const StatementBody = ({ cardId }) => {
                 </p>
               )}
 
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                <Figure label="Total amount due" value={statement.totalAmount} />
-                <Figure label="Minimum due" value={statement.minimumDue} />
-                <Figure label="Previous balance" value={statement.previousBalance} />
-                <Figure label="Payments / credits" value={statement.paymentsCredits} />
-                <Figure label="Current purchases" value={statement.purchases} />
+              <p className="eyebrow mt-5">This bill</p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {position.isCreditBalance ? (
+                  <Figure
+                    label="Credit balance"
+                    value={position.creditBalance}
+                    hue="var(--color-mint)"
+                    tip={HELP.creditBalance}
+                    note={`Statement shows total amount due of ${currencyExact(position.amountDue)}. Nothing to pay — subject to bank confirmation.`}
+                  />
+                ) : (
+                  <Figure label="Total amount due" value={position.amountDue} tip={HELP.amountDue} />
+                )}
+                <Figure label="Minimum due" value={position.minimumDue} tip={HELP.minimumDue} />
+                <Figure label="Payment due" value={statement.dueDate} format={dateLabel} />
+              </div>
+
+              <p className="eyebrow mt-5">Account</p>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 <Figure
-                  label="EMI total"
-                  value={statement.emiTotal}
-                  hue="var(--color-violet)"
+                  label="Total outstanding"
+                  value={position.totalOutstanding}
+                  tip={HELP.outstanding}
+                  note={
+                    position.notYetBilled
+                      ? `${currencyExact(position.notYetBilled)} of it is not billed yet`
+                      : null
+                  }
                 />
-                <Figure label="Fees / interest" value={statement.feesInterest} />
+                <Figure label="Previous balance" value={statement.previousBalance} tip={STATEMENT_HELP.previousBalance} />
+                <Figure label="Payments / credits" value={statement.paymentsCredits} tip={STATEMENT_HELP.paymentsCredits} />
+                <Figure label="Purchases / debits" value={statement.purchases} tip={STATEMENT_HELP.purchases} />
+                <Figure label="Fees, taxes & interest" value={statement.feesInterest} tip={STATEMENT_HELP.feesInterest} />
+                <Figure
+                  label="EMI billed"
+                  value={emiBilled || null}
+                  hue="var(--color-violet)"
+                  tip={STATEMENT_HELP.emiBilled}
+                />
                 <Figure label="Credit limit" value={statement.creditLimit} />
+              </div>
+              {position.totalOutstanding == null && (
+                <p className="mt-2 text-[11px] text-low">
+                  Total outstanding was not read from this statement. Re-sync it to pick it up.
+                </p>
+              )}
+
+              <div className="mt-5 border-t border-white/6 pt-4">
+                <p className="eyebrow mb-2.5 flex items-center gap-1.5">
+                  Actual spending · <span className="tnum text-hi">{currency(spending.total)}</span>
+                </p>
+                <SpendingBreakdown spending={spending} />
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
@@ -206,6 +263,10 @@ const StatementBody = ({ cardId }) => {
                 </p>
               )}
             </section>
+          </Reveal>
+
+          <Reveal delay={40}>
+            <EmiPlans cardFilter={cardId} />
           </Reveal>
 
           <Reveal delay={60}>

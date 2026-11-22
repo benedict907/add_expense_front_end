@@ -66,7 +66,7 @@ const MonthTrend = () => {
           { value: "total", label: "Total", fill: "rgba(204,251,79,0.16)" },
           { value: "card", label: "By card", fill: "rgba(125,141,255,0.16)" },
           { value: "owner", label: "By person", fill: "rgba(69,224,189,0.16)" },
-          { value: "emi", label: "EMI", fill: "rgba(189,140,255,0.16)" },
+          { value: "emi", label: "EMI cost", fill: "rgba(189,140,255,0.16)" },
         ]}
       />
 

@@ -2,11 +2,18 @@ import React, { useMemo, useState } from "react";
 import {
   useCreditCards,
   currencyExact,
-  TYPE_LABELS,
   needsOwner,
   ownerAmount,
   UNASSIGNED,
 } from "../../context/CreditCardContext";
+import {
+  CLASSIFICATIONS,
+  CLASSIFICATION_HELP,
+  CLASSIFICATION_LABELS,
+  EMI_CONVERSION,
+  emiProgress,
+  isCreditRow,
+} from "../../utils/cardLedger";
 import OwnerSheet from "./OwnerSheet";
 import BulkOwnerSheet from "./BulkOwnerSheet";
 import { Alert, Pencil, Layers } from "../Icons";
@@ -19,26 +26,59 @@ import { Alert, Pencil, Layers } from "../Icons";
  * horizontal scrolling either way.
  */
 
-const TYPE_ORDER = [
-  "PURCHASE",
-  "EMI",
-  "REFUND",
-  "PAYMENT",
-  "FEE",
-  "INTEREST",
-  "CREDIT",
-  "OTHER",
-];
-
+// Charges amber, money coming back mint, EMI machinery violet.
 const TYPE_HUE = {
   PURCHASE: "var(--color-iris)",
-  EMI: "var(--color-violet)",
-  REFUND: "var(--color-mint)",
-  PAYMENT: "var(--color-mint)",
-  FEE: "var(--color-amber)",
+  EMI_CONVERSION: "var(--color-violet)",
+  EMI_PRINCIPAL: "var(--color-violet)",
+  EMI_INTEREST: "var(--color-amber)",
   INTEREST: "var(--color-amber)",
-  CREDIT: "var(--color-mint)",
-  OTHER: "var(--color-mid)",
+  PROCESSING_FEE: "var(--color-amber)",
+  TAX: "var(--color-amber)",
+  ANNUAL_FEE: "var(--color-amber)",
+  FUEL_SURCHARGE: "var(--color-amber)",
+  OTHER_CHARGE: "var(--color-amber)",
+  REFUND_CREDIT: "var(--color-mint)",
+  PAYMENT: "var(--color-mint)",
+};
+
+const ROLE_NOTE = {
+  ORIGINAL_PURCHASE: "Converted to EMI — counted once, here",
+  BOOKING: "Moves the purchase into an EMI plan",
+  REVERSAL: "Bank reversing the purchase for EMI",
+};
+
+const TypeBadge = ({ txn }) => {
+  const hue = TYPE_HUE[txn.classification] || "var(--color-mid)";
+  return (
+    <span
+      className="badge"
+      title={CLASSIFICATION_HELP[txn.classification]}
+      style={{ color: hue, background: `color-mix(in srgb, ${hue} 13%, transparent)` }}
+    >
+      {CLASSIFICATION_LABELS[txn.classification] || txn.transactionType}
+    </span>
+  );
+};
+
+/** Credits shown as negative so a reversal never reads as a second charge. */
+const Amount = ({ txn }) => {
+  const credit = isCreditRow(txn);
+  const excluded = txn.classification === EMI_CONVERSION;
+  return (
+    <span
+      className={excluded ? "text-low line-through decoration-white/20" : credit ? "text-mint" : "text-hi"}
+      title={excluded ? "Not counted as spending — part of an EMI conversion" : undefined}
+    >
+      {credit ? "−" : ""}
+      {currencyExact(Math.abs(Number(txn.amount) || 0))}
+    </span>
+  );
+};
+
+const emiLabel = (txn) => {
+  const progress = emiProgress(txn);
+  return progress ? `${progress.number}/${progress.tenure}` : null;
 };
 
 const shortDate = (iso) => {
@@ -113,7 +153,7 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
     return monthTransactions
       .filter((txn) => {
         if (activeCard && txn.cardId !== activeCard) return false;
-        if (typeFilter !== "ALL" && txn.transactionType !== typeFilter) return false;
+        if (typeFilter !== "ALL" && txn.classification !== typeFilter) return false;
         if (emiOnly && !txn.isEMI) return false;
         if (unassignedOnly && !isUnassigned(txn)) return false;
         if (ownerFilter === UNASSIGNED && !isUnassigned(txn)) return false;
@@ -133,13 +173,13 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
   const unassignedCount = monthTransactions.filter(
     (t) => (!activeCard || t.cardId === activeCard) && isUnassigned(t)
   ).length;
-  const shownTotal = rows
-    .filter(needsOwner)
-    .reduce((sum, t) => sum + ownerAmount(t), 0);
+  // Same rule as every other total: refunds and credits net off, payments,
+  // conversions and EMI principal add nothing.
+  const shownTotal = rows.reduce((sum, t) => sum + ownerAmount(t), 0);
 
   const typesPresent = useMemo(() => {
-    const present = new Set(monthTransactions.map((t) => t.transactionType));
-    return TYPE_ORDER.filter((type) => present.has(type));
+    const present = new Set(monthTransactions.map((t) => t.classification));
+    return CLASSIFICATIONS.filter((type) => present.has(type));
   }, [monthTransactions]);
 
   return (
@@ -238,7 +278,7 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
             <option value="ALL">All types</option>
             {typesPresent.map((type) => (
               <option key={type} value={type}>
-                {TYPE_LABELS[type]}
+                {CLASSIFICATION_LABELS[type]}
               </option>
             ))}
           </select>
@@ -275,28 +315,18 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
                       {showCardColumn && ` · ${cardLabel(txn.cardId)}`}
                     </p>
                   </div>
-                  <p className="tnum shrink-0 text-[14px] font-medium text-hi">
-                    {currencyExact(txn.amount)}
+                  <p className="tnum shrink-0 text-[14px] font-medium">
+                    <Amount txn={txn} />
                   </p>
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="badge"
-                    style={{
-                      color: TYPE_HUE[txn.transactionType],
-                      background: `color-mix(in srgb, ${TYPE_HUE[txn.transactionType]} 13%, transparent)`,
-                    }}
-                  >
-                    {TYPE_LABELS[txn.transactionType] || txn.transactionType}
-                  </span>
-                  {txn.isEMI && (
-                    <span className="badge bg-violet/12 text-violet">
-                      EMI
-                      {txn.emiNumber && txn.emiTenure
-                        ? ` ${txn.emiNumber}/${txn.emiTenure}`
-                        : ""}
-                    </span>
+                  <TypeBadge txn={txn} />
+                  {emiLabel(txn) && (
+                    <span className="badge bg-violet/12 text-violet">EMI {emiLabel(txn)}</span>
+                  )}
+                  {txn.emiLink && (
+                    <span className="text-[11px] text-violet/80">{ROLE_NOTE[txn.emiLink.role]}</span>
                   )}
                   <span className="ml-auto">
                     <OwnerCell txn={txn} onEdit={setEditing} />
@@ -340,26 +370,17 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
                         </p>
                       )}
                     </td>
-                    <td className="tnum whitespace-nowrap px-3 py-2.5 font-medium text-hi">
-                      {currencyExact(txn.amount)}
+                    <td className="tnum whitespace-nowrap px-3 py-2.5 font-medium">
+                      <Amount txn={txn} />
                     </td>
                     <td className="px-3 py-2.5">
-                      <span
-                        className="badge"
-                        style={{
-                          color: TYPE_HUE[txn.transactionType],
-                          background: `color-mix(in srgb, ${TYPE_HUE[txn.transactionType]} 13%, transparent)`,
-                        }}
-                      >
-                        {TYPE_LABELS[txn.transactionType] || txn.transactionType}
-                      </span>
+                      <TypeBadge txn={txn} />
+                      {txn.emiLink && (
+                        <p className="mt-0.5 text-[11px] text-violet/80">{ROLE_NOTE[txn.emiLink.role]}</p>
+                      )}
                     </td>
                     <td className="tnum whitespace-nowrap px-3 py-2.5 text-mid">
-                      {txn.isEMI
-                        ? txn.emiNumber && txn.emiTenure
-                          ? `${txn.emiNumber}/${txn.emiTenure}`
-                          : "Yes"
-                        : "—"}
+                      {emiLabel(txn) || (txn.isEMI ? "Yes" : "—")}
                     </td>
                     <td className="px-3 py-2.5 pr-6">
                       <OwnerCell txn={txn} onEdit={setEditing} />

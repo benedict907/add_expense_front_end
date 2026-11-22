@@ -12,6 +12,16 @@ import { ref, onValue } from "firebase/database";
 import { firebaseDb } from "../firebase";
 import { useAuth } from "./AuthContext";
 import * as api from "../api/creditCards";
+import {
+  annotateTransactions,
+  buildEmiPlans,
+  emiOutstanding,
+  portfolioPosition,
+  spendAmount,
+  spendingSummary,
+  needsOwner as ledgerNeedsOwner,
+  countsTowardOwner as ledgerCountsTowardOwner,
+} from "../utils/cardLedger";
 
 /**
  * Live view of the credit-card namespace in Realtime Database.
@@ -83,34 +93,20 @@ export const currencyExact = (amount) =>
     minimumFractionDigits: 2,
   }).format(Number(amount) || 0);
 
-/** Spending only: payments, refunds and cashback move the balance but are not spend. */
-export const isSpend = (txn) => SPEND_TYPES.includes(txn.transactionType);
+// The spending rules live in utils/cardLedger so the month total, each
+// person's total, each card and the trend all use exactly the same ones.
 
-/**
- * Whether a row belongs to a person.
- *
- * Payments and cashback belong to the card, not to anyone — asking for an owner
- * on them is noise. A refund does belong to someone: it reverses that person's
- * purchase, so it has to reduce their total rather than float free.
- */
-export const needsOwner = (txn) => isSpend(txn) || txn.transactionType === "REFUND";
+/** Spending only: payments, conversions and EMI principal are not spend. */
+export const isSpend = (txn) => spendAmount(txn) > 0;
 
-/**
- * Rows that count toward a person's total.
- *
- * Everything that needs an owner, plus credits once you have assigned one.
- * Cashback and surcharge waivers are earned by a particular purchase, so they
- * come off that person's bill — but they are not chased in the review queue,
- * since leaving one unassigned only means it is not netted off anyone.
- * Payments never count: they settle the previous cycle.
- */
-export const countsTowardOwner = (txn) =>
-  txn.transactionType !== "PAYMENT" && (needsOwner(txn) || Boolean(txn.ownerId));
+/** Whether a row should be assigned to a person. */
+export const needsOwner = ledgerNeedsOwner;
 
-/** Refunds and credits reduce their owner's total; charges add to it. */
-export const ownerAmount = (txn) =>
-  (["REFUND", "CREDIT"].includes(txn.transactionType) ? -1 : 1) *
-  (Number(txn.amount) || 0);
+/** Rows that count toward a person's total. */
+export const countsTowardOwner = ledgerCountsTowardOwner;
+
+/** What a row adds to (or, for refunds and credits, takes off) spending. */
+export const ownerAmount = spendAmount;
 
 function toList(snapshotValue, idKey) {
   if (!snapshotValue) return [];
@@ -123,7 +119,7 @@ export const CreditCardProvider = ({ children }) => {
   const [cards, setCards] = useState([]);
   const [owners, setOwners] = useState([]);
   const [statements, setStatements] = useState([]);
-  const [transactions, setTransactions] = useState([]);
+  const [rawTransactions, setTransactions] = useState([]);
   const [lastSync, setLastSync] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -176,6 +172,13 @@ export const CreditCardProvider = ({ children }) => {
   }, [dataRoot]);
 
   // ---------- derived ----------
+
+  // Every row gets its classification and EMI links once, here, across all
+  // months — a conversion can sit on a later statement than its purchase.
+  const transactions = useMemo(
+    () => annotateTransactions(rawTransactions, statements),
+    [rawTransactions, statements]
+  );
 
   const ownersById = useMemo(() => {
     const map = {};
@@ -257,35 +260,23 @@ export const CreditCardProvider = ({ children }) => {
     [statements, selectedMonth]
   );
 
-  /** Totals for the selected month: overall, per card, per owner. */
-  const totals = useMemo(() => {
-    const rows = monthTransactions.filter(countsTowardOwner);
-    const byCard = {};
-    const byOwner = {};
-    let total = 0;
-    let emiTotal = 0;
-    let unassigned = 0;
-
-    rows.forEach((txn) => {
-      const amount = ownerAmount(txn);
-      total += amount;
-      if (txn.isEMI) emiTotal += amount;
-      byCard[txn.cardId] = (byCard[txn.cardId] || 0) + amount;
-      const key = txn.ownerId || UNASSIGNED;
-      byOwner[key] = (byOwner[key] || 0) + amount;
-      if (!txn.ownerId) unassigned += amount;
-    });
-
-    return {
-      total,
-      emiTotal,
-      unassigned,
-      unassignedCount: rows.filter((t) => !t.ownerId).length,
+  /** Spending for the selected month: overall, per card, per owner. */
+  const totals = useMemo(
+    () => ({
+      ...spendingSummary(monthTransactions, UNASSIGNED),
       transactionCount: monthTransactions.length,
-      byCard,
-      byOwner,
-    };
-  }, [monthTransactions]);
+    }),
+    [monthTransactions]
+  );
+
+  /** What the banks say: payable now, credit balances, outstanding. */
+  const position = useMemo(() => portfolioPosition(monthStatements), [monthStatements]);
+
+  /** EMI plans built from every statement held, newest data winning. */
+  const emi = useMemo(() => {
+    const { plans, unlinkedLegs } = buildEmiPlans(transactions);
+    return { plans, unlinkedLegs, outstanding: emiOutstanding(plans) };
+  }, [transactions]);
 
   /** Per-card breakdown, including cards with no statement this month. */
   const cardSummaries = useMemo(
@@ -295,21 +286,14 @@ export const CreditCardProvider = ({ children }) => {
         .map((card) => {
           const statement = monthStatements.find((s) => s.cardId === card.id) || null;
           const rows = monthTransactions.filter((t) => t.cardId === card.id);
-          const owned = rows.filter(countsTowardOwner);
-          const byOwner = {};
-          owned.forEach((txn) => {
-            const key = txn.ownerId || UNASSIGNED;
-            byOwner[key] = (byOwner[key] || 0) + ownerAmount(txn);
-          });
+          const spending = spendingSummary(rows, UNASSIGNED);
           return {
             card,
             statement,
-            total: owned.reduce((sum, t) => sum + ownerAmount(t), 0),
-            emiTotal: owned
-              .filter((t) => t.isEMI)
-              .reduce((sum, t) => sum + ownerAmount(t), 0),
-            byOwner,
-            unassignedCount: owned.filter((t) => !t.ownerId).length,
+            spending,
+            total: spending.total,
+            byOwner: spending.byOwner,
+            unassignedCount: spending.unassignedCount,
             transactionCount: rows.length,
           };
         }),
@@ -319,16 +303,20 @@ export const CreditCardProvider = ({ children }) => {
   /** Month-over-month series for the trend section. */
   const monthlyTrend = useMemo(() => {
     const buckets = {};
-    transactions.filter(countsTowardOwner).forEach((txn) => {
+    transactions.forEach((txn) => {
       const key = txn.statementMonth;
       if (!key) return;
       const bucket = (buckets[key] ??= { month: key, total: 0, emi: 0, byOwner: {}, byCard: {} });
-      const amount = ownerAmount(txn);
+      const amount = spendAmount(txn);
       bucket.total += amount;
-      if (txn.isEMI) bucket.emi += amount;
-      const owner = txn.ownerId || UNASSIGNED;
-      bucket.byOwner[owner] = (bucket.byOwner[owner] || 0) + amount;
       bucket.byCard[txn.cardId] = (bucket.byCard[txn.cardId] || 0) + amount;
+      // "EMI" here is the cost of paying in instalments — interest and fees
+      // on EMI rows. Principal is not spending, and the conversion never is.
+      if (txn.isEMI && amount > 0) bucket.emi += amount;
+      if (ledgerCountsTowardOwner(txn)) {
+        const owner = txn.ownerId || UNASSIGNED;
+        bucket.byOwner[owner] = (bucket.byOwner[owner] || 0) + amount;
+      }
     });
     return Object.values(buckets).sort((a, b) => a.month.localeCompare(b.month));
   }, [transactions]);
@@ -394,6 +382,8 @@ export const CreditCardProvider = ({ children }) => {
     monthTransactions,
     monthStatements,
     totals,
+    position,
+    emi,
     cardSummaries,
     monthlyTrend,
 

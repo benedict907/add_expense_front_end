@@ -1,136 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  useCreditCards,
-  currency,
-  formatMonth,
-  UNASSIGNED,
-} from "../context/CreditCardContext";
+import { useCreditCards, UNASSIGNED } from "../context/CreditCardContext";
 import { useAuth } from "../context/AuthContext";
 import Reveal from "../components/Reveal";
-import AnimatedNumber from "../components/AnimatedNumber";
 import SyncPanel from "../components/creditcards/SyncPanel";
 import CardTile from "../components/creditcards/CardTile";
 import OwnerBreakdown from "../components/creditcards/OwnerBreakdown";
 import TransactionList from "../components/creditcards/TransactionList";
 import MonthTrend from "../components/creditcards/MonthTrend";
-import { Card, Alert, Layers, Logout, Receipt } from "../components/Icons";
+import PositionOverview from "../components/creditcards/PositionOverview";
+import SpendingOverview from "../components/creditcards/SpendingOverview";
+import EmiPlans from "../components/creditcards/EmiPlans";
+import { Card, Logout } from "../components/Icons";
 
 /**
  * Credit-card module dashboard. Same Vault shell as the expenses dashboard —
  * sticky glass header, reveal-on-scroll cards, lime accent — but its own data,
  * its own routes and its own Firebase namespace.
  */
-
-const MonthPicker = () => {
-  const { availableMonths, monthsWithData, selectedMonth, setSelectedMonth } =
-    useCreditCards();
-  return (
-    <select
-      value={selectedMonth}
-      onChange={(e) => setSelectedMonth(e.target.value)}
-      className="field h-9 w-auto py-0 text-[13px]"
-      aria-label="Statement month"
-    >
-      {availableMonths.map((month) => (
-        <option key={month} value={month}>
-          {formatMonth(month)}
-          {monthsWithData.has(month) ? "" : " · not imported"}
-        </option>
-      ))}
-    </select>
-  );
-};
-
-const HeroSummary = ({ onReviewUnassigned }) => {
-  const { totals, selectedMonth } = useCreditCards();
-  const hasUnassigned = totals.unassigned > 0;
-
-  return (
-    <section className="card card-hover overflow-hidden">
-      <div
-        className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full blur-3xl"
-        style={{
-          background: hasUnassigned
-            ? "radial-gradient(circle, rgba(255,176,58,0.20), transparent 68%)"
-            : "radial-gradient(circle, rgba(204,251,79,0.20), transparent 68%)",
-        }}
-      />
-      <div className="relative p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="tile h-8 w-8 rounded-[11px] text-lime">
-              <Card className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="eyebrow">Total credit card spending</p>
-              <p className="text-[11px] text-low">{formatMonth(selectedMonth)}</p>
-            </div>
-          </div>
-          <MonthPicker />
-        </div>
-
-        <p className="display mt-5 text-[2.75rem] text-gradient-lime sm:text-6xl">
-          <AnimatedNumber value={totals.total} format={currency} duration={1100} />
-        </p>
-
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <div className="well p-3.5">
-            <div className="flex items-center gap-1.5 text-iris">
-              <Receipt className="h-3.5 w-3.5" />
-              <span className="eyebrow text-iris/80">Transactions</span>
-            </div>
-            <p className="tnum mt-1.5 text-lg font-medium text-hi">
-              {totals.transactionCount}
-            </p>
-          </div>
-
-          <div className="well p-3.5">
-            <div className="flex items-center gap-1.5 text-violet">
-              <Layers className="h-3.5 w-3.5" />
-              <span className="eyebrow text-violet/80">EMI billed</span>
-            </div>
-            <p className="tnum mt-1.5 text-lg font-medium text-hi">
-              <AnimatedNumber value={totals.emiTotal} format={currency} />
-            </p>
-          </div>
-
-          {/* Unassigned is the thing that needs action, so it gets the loudest
-              treatment and doubles as the shortcut into the review queue. */}
-          <button
-            type="button"
-            onClick={onReviewUnassigned}
-            disabled={!hasUnassigned}
-            className="well col-span-2 p-3.5 text-left transition-colors duration-200 disabled:opacity-70 sm:col-span-1"
-            style={
-              hasUnassigned
-                ? {
-                    background: "color-mix(in srgb, var(--color-amber) 12%, transparent)",
-                    borderColor: "color-mix(in srgb, var(--color-amber) 32%, transparent)",
-                  }
-                : undefined
-            }
-          >
-            <div className="flex items-center gap-1.5 text-amber">
-              <Alert className="h-3.5 w-3.5" />
-              <span className="eyebrow text-amber/90">Unassigned</span>
-            </div>
-            <p className="tnum mt-1.5 text-lg font-medium text-amber">
-              <AnimatedNumber value={totals.unassigned} format={currency} />
-            </p>
-            <p className="mt-0.5 text-[11px] text-amber/80">
-              {hasUnassigned
-                ? `Review ${totals.unassignedCount} transaction${
-                    totals.unassignedCount === 1 ? "" : "s"
-                  }`
-                : "Everything assigned"}
-            </p>
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-};
 
 const DashboardBody = () => {
   const { cardSummaries, loading, cards } = useCreditCards();
@@ -145,8 +32,14 @@ const DashboardBody = () => {
         </h1>
       </Reveal>
 
+      {/* What the banks say first — what you owe now, then what you owe
+          later — and only then what you spent. */}
       <Reveal>
-        <HeroSummary onReviewUnassigned={() => setOwnerFilter(UNASSIGNED)} />
+        <PositionOverview />
+      </Reveal>
+
+      <Reveal className="mt-4">
+        <SpendingOverview onReviewUnassigned={() => setOwnerFilter(UNASSIGNED)} />
       </Reveal>
 
       {cards.length > 0 && (
@@ -185,6 +78,9 @@ const DashboardBody = () => {
         <div className="space-y-4 lg:col-span-4">
           <Reveal delay={60}>
             <SyncPanel />
+          </Reveal>
+          <Reveal delay={70}>
+            <EmiPlans />
           </Reveal>
           <Reveal delay={80}>
             <OwnerBreakdown activeOwner={ownerFilter} onSelectOwner={setOwnerFilter} />

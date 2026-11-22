@@ -1,11 +1,9 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  useCreditCards,
-  currency,
-  ownerAmount,
-  UNASSIGNED,
-} from "../../context/CreditCardContext";
+import { useCreditCards, currency, UNASSIGNED } from "../../context/CreditCardContext";
+import { signedAmount, statementPosition } from "../../utils/cardLedger";
+import InfoTip from "./InfoTip";
+import { HELP } from "./PositionOverview";
 import { Card, Alert, Copy, Check } from "../Icons";
 
 /** YYYY-MM-DD from an ISO timestamp, in local time so the date never shifts. */
@@ -24,7 +22,9 @@ const statementToClipboardText = (transactions) =>
   transactions
     .slice()
     .sort((a, b) => (a.transactionDate || "").localeCompare(b.transactionDate || ""))
-    .map((txn) => [isoDate(txn.transactionDate), txn.description, ownerAmount(txn).toFixed(2)].join("\t"))
+    // Signed by direction, as the bank printed it: debits positive, credits
+    // (payments, refunds, reversals) negative.
+    .map((txn) => [isoDate(txn.transactionDate), txn.description, signedAmount(txn).toFixed(2)].join("\t"))
     .join("\n");
 
 /** Stable per-card accent so a card keeps its colour across the dashboard. */
@@ -46,6 +46,7 @@ export const cardHue = (cardId = "") => {
 const CardTile = ({ summary }) => {
   const { ownersById, selectedMonth, monthTransactions } = useCreditCards();
   const { card, statement, total, byOwner, unassignedCount } = summary;
+  const position = statementPosition(statement);
   const hue = cardHue(card.id);
   const unassignedAmount = byOwner[UNASSIGNED] || 0;
   const [copied, setCopied] = useState(false);
@@ -100,17 +101,41 @@ const CardTile = ({ summary }) => {
           )}
         </div>
 
-        <p className="eyebrow mt-4">Current statement</p>
-        <p className="display mt-1 text-[1.75rem] text-hi">{currency(total)}</p>
+        {position?.isCreditBalance ? (
+          <>
+            <p className="eyebrow mt-4 flex items-center gap-1.5 text-mint">
+              Credit balance
+              <InfoTip text={HELP.creditBalance} />
+            </p>
+            <p className="display mt-1 text-[1.75rem] text-mint">
+              {currency(position.creditBalance)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-mint/80">
+              Nothing to pay · subject to bank confirmation
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow mt-4 flex items-center gap-1.5">
+              Amount due
+              <InfoTip text={HELP.amountDue} />
+            </p>
+            <p className="display mt-1 text-[1.75rem] text-hi">
+              {position?.amountDue != null ? currency(position.amountDue) : "—"}
+            </p>
+          </>
+        )}
 
-        {statement?.dueDate && (
+        {statement && (
           <p className="tnum mt-1 text-[11px] text-low">
-            Due{" "}
-            {new Date(statement.dueDate).toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-            })}
-            {statement.totalAmount != null && ` · Total due ${currency(statement.totalAmount)}`}
+            {position.minimumDue != null && `Min ${currency(position.minimumDue)}`}
+            {statement.dueDate &&
+              ` · Due ${new Date(statement.dueDate).toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+              })}`}
+            {position.totalOutstanding != null &&
+              ` · Outstanding ${currency(position.totalOutstanding)}`}
           </p>
         )}
 
@@ -118,7 +143,12 @@ const CardTile = ({ summary }) => {
           <p className="mt-1 text-[11px] text-amber">No statement imported yet</p>
         )}
 
-        <div className="mt-4 flex-1 space-y-1.5">
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/6 pt-3 text-[12px]">
+          <span className="text-low">Spent this cycle</span>
+          <span className="tnum font-medium text-hi">{currency(total)}</span>
+        </div>
+
+        <div className="mt-2 flex-1 space-y-1.5">
           {ownerRows.map(([ownerId, amount]) => (
             <div key={ownerId} className="flex items-center justify-between gap-2 text-[12px]">
               <span className="truncate text-mid">
@@ -127,6 +157,17 @@ const CardTile = ({ summary }) => {
               <span className="tnum shrink-0 text-hi">{currency(amount)}</span>
             </div>
           ))}
+
+          {/* Cashback and waivers nobody has claimed still reduce the card's
+              spending; show them so the rows add up to the total above. */}
+          {Math.abs(summary.spending?.unattributedCredits || 0) >= 0.5 && (
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="truncate text-low">Unclaimed cashback & credits</span>
+              <span className="tnum shrink-0 text-mint">
+                {currency(summary.spending.unattributedCredits)}
+              </span>
+            </div>
+          )}
 
           {unassignedAmount > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-amber/10 px-2 py-1.5 text-[12px]">
