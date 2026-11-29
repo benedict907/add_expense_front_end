@@ -265,7 +265,7 @@ describe("payments, refunds and credits", () => {
 
   it("keeps the owner totals consistent with the month total", () => {
     const ownerSum = Object.values(s.byOwner).reduce((a, b) => a + b, 0);
-    expect(ownerSum + s.unattributedCredits).toBeCloseTo(s.total, 2);
+    expect(ownerSum + s.unattributedCredits).toBeCloseTo(s.total + s.emiPrincipalBilled, 2);
     expect(s.byOwner.me).toBe(827 - 300);
   });
 });
@@ -323,5 +323,20 @@ describe("card payments stored as credits by older imports", () => {
 
   it("never lets a payment reduce spending", () => {
     for (const id of ["h1", "k1", "k2"]) expect(spendAmount(rows[id])).toBe(0);
+  });
+});
+
+describe("per-person share includes EMI instalments", () => {
+  const M = "icici_2026-11";
+  const rows = annotateTransactions([
+    row(M, "e1", { transactionDate: "2026-10-13", description: "Principal Amount Amortization - <21/24>IND*AMAZON", amount: 2728.1, transactionType: "EMI", isEMI: true, emiNumber: 21, emiTenure: 24, ownerId: "jithin" }),
+    row(M, "e2", { transactionDate: "2026-10-13", description: "Interest Amount Amortization -", amount: 167.4, transactionType: "INTEREST", isEMI: true, ownerId: "jithin" }),
+    row(M, "e3", { transactionDate: "2026-10-13", description: "IGST-CI@18%", amount: 30.13, transactionType: "FEE", ownerId: "jithin" }),
+  ]);
+  const s = spendingSummary(rows, "__u__");
+
+  it("keeps principal out of spending but in the person's share", () => {
+    expect(s.total).toBeCloseTo(167.4 + 30.13, 2);
+    expect(s.byOwner.jithin).toBeCloseTo(2728.1 + 167.4 + 30.13, 2);
   });
 });

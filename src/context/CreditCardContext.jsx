@@ -21,6 +21,7 @@ import {
   spendingSummary,
   needsOwner as ledgerNeedsOwner,
   countsTowardOwner as ledgerCountsTowardOwner,
+  ownerAmount as ledgerOwnerAmount,
 } from "../utils/cardLedger";
 
 /**
@@ -315,7 +316,7 @@ export const CreditCardProvider = ({ children }) => {
       if (txn.isEMI && amount > 0) bucket.emi += amount;
       if (ledgerCountsTowardOwner(txn)) {
         const owner = txn.ownerId || UNASSIGNED;
-        bucket.byOwner[owner] = (bucket.byOwner[owner] || 0) + amount;
+        bucket.byOwner[owner] = (bucket.byOwner[owner] || 0) + ledgerOwnerAmount(txn);
       }
     });
     return Object.values(buckets).sort((a, b) => a.month.localeCompare(b.month));

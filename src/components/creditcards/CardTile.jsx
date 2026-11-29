@@ -49,6 +49,7 @@ const CardTile = ({ summary }) => {
   const position = statementPosition(statement);
   const hue = cardHue(card.id);
   const unassignedAmount = byOwner[UNASSIGNED] || 0;
+  const emiPrincipal = summary.spending?.emiPrincipalBilled || 0;
   const [copied, setCopied] = useState(false);
 
   const ownerRows = Object.entries(byOwner)
@@ -143,10 +144,17 @@ const CardTile = ({ summary }) => {
           <p className="mt-1 text-[11px] text-amber">No statement imported yet</p>
         )}
 
+        {/* Billed = spending + EMI instalments, so the per-person rows below
+            (each person's spending plus their EMIs) add up to it. */}
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/6 pt-3 text-[12px]">
-          <span className="text-low">Spent this cycle</span>
-          <span className="tnum font-medium text-hi">{currency(total)}</span>
+          <span className="text-low">Billed this cycle</span>
+          <span className="tnum font-medium text-hi">{currency(total + emiPrincipal)}</span>
         </div>
+        {emiPrincipal > 0 && (
+          <p className="tnum mt-0.5 text-[11px] text-low">
+            {currency(total)} spent · {currency(emiPrincipal)} EMI instalments
+          </p>
+        )}
 
         <div className="mt-2 flex-1 space-y-1.5">
           {ownerRows.map(([ownerId, amount]) => (

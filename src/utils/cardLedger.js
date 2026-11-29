@@ -367,6 +367,15 @@ export function spendAmount(txn) {
   return 0;
 }
 
+/**
+ * What a row adds to its person's share of the bill: their spending plus the
+ * EMI instalments they are repaying. Principal is not new spending, but the
+ * person who took the EMI still owes it every month.
+ */
+export function ownerAmount(txn) {
+  return classOf(txn) === EMI_PRINCIPAL ? amountOf(txn) : spendAmount(txn);
+}
+
 /** Direction-signed amount: debits positive, credits negative. For exports. */
 export const signedAmount = (txn) => (isCreditRow(txn) ? -1 : 1) * amountOf(txn);
 
@@ -393,9 +402,10 @@ export const countsTowardOwner = (txn) => {
 
 /**
  * Spending totals for a set of rows, broken down the way the dashboard shows
- * them. `total` nets every credit, claimed or not; `byOwner` only includes
- * rows that count toward a person, and `unattributedCredits` holds the rest,
- * so `sum(byOwner) + unattributedCredits === total`.
+ * them. `total` nets every credit, claimed or not. `byOwner` is what each
+ * person owes — their spending plus their EMI instalments — and
+ * `unattributedCredits` holds credits nobody claimed, so
+ * `sum(byOwner) + unattributedCredits === total + emiPrincipalBilled`.
  */
 export function spendingSummary(rows, unassignedKey = "__unassigned__") {
   const summary = {
@@ -433,9 +443,10 @@ export function spendingSummary(rows, unassignedKey = "__unassigned__") {
 
     if (countsTowardOwner(txn)) {
       const owner = txn.ownerId || unassignedKey;
-      summary.byOwner[owner] = (summary.byOwner[owner] || 0) + amount;
+      const owed = ownerAmount(txn);
+      summary.byOwner[owner] = (summary.byOwner[owner] || 0) + owed;
       if (!txn.ownerId) {
-        summary.unassigned += amount;
+        summary.unassigned += owed;
         summary.unassignedCount += 1;
       }
     } else {
