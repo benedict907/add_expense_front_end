@@ -375,3 +375,24 @@ describe("bill shares add up to the amount due", () => {
   });
 });
 
+describe("SBI instalments that already hold their interest", () => {
+  const M = "sbi_2026-11";
+  const rows = annotateTransactions([
+    row(M, "f1", { transactionDate: "2026-11-07", description: "FP EMI 01/09(EXCL TAX 322.55)", amount: 10089.9, transactionType: "EMI", isEMI: true, ownerId: "me" }),
+    row(M, "f2", { transactionDate: "2026-11-07", description: "INTEREST ON EMI", amount: 1791.93, transactionType: "INTEREST", isEMI: true, ownerId: "me" }),
+    row(M, "f3", { transactionDate: "2026-10-27", description: "PAYMENT RECEIVED 000000000EKT5TE820RGRZM", amount: 108725, transactionType: "PAYMENT" }),
+  ]);
+
+  it("bills the interest once", () => {
+    const s = spendingSummary(rows, "__u__");
+    expect(s.emiPrincipalBilled).toBeCloseTo(10089.9 - 1791.93, 2);
+    expect(s.byOwner.me).toBeCloseTo(10089.9, 2);
+  });
+
+  it("splits against last month's amount due, not the balance with unbilled EMI", () => {
+    const s = billShares(rows, { previousBalance: 190000 }, "__u__", { totalAmount: 108725 });
+    expect(s.byOwner.me).toBeCloseTo(10089.9, 2);
+    expect(s.carried).toBe(0);
+  });
+});
+

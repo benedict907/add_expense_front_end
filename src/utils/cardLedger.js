@@ -319,7 +319,7 @@ export function linkEmiConversions(rows) {
   return links;
 }
 
-const previousMonth = (key) => {
+export const previousMonth = (key) => {
   const [y, m] = String(key || "").split("-").map(Number);
   if (!y || !m) return "";
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
@@ -340,7 +340,7 @@ export function annotateTransactions(transactions, statements = []) {
       .filter((s) => Number(s.totalAmount) > 0)
       .map((s) => [`${s.cardId}|${s.statementMonth}`, Number(s.totalAmount)])
   );
-  return transactions.map((txn) => {
+  const annotated = transactions.map((txn) => {
     const link = links.get(keyOf(txn)) || null;
     let classification = classifyTransaction(txn);
     if (link && link.role !== "ORIGINAL_PURCHASE") classification = EMI_CONVERSION;
@@ -350,7 +350,30 @@ export function annotateTransactions(transactions, statements = []) {
     }
     return { ...txn, classification, emiLink: link };
   });
+
+  // An instalment row that is not worded as principal ("FP EMI 01/09") can
+  // hold the interest that the same statement also bills on its own row on
+  // the same day ("INTEREST ON EMI"). Its principal is the difference;
+  // counting the whole instalment would bill that interest twice.
+  const interestByDay = new Map();
+  annotated.forEach((txn) => {
+    if (txn.classification !== EMI_INTEREST) return;
+    const key = `${txn.statementId}|${(txn.transactionDate || "").slice(0, 10)}`;
+    interestByDay.set(key, [...(interestByDay.get(key) || []), txn]);
+  });
+  annotated.forEach((txn) => {
+    if (txn.classification !== EMI_PRINCIPAL) return;
+    if (PRINCIPAL_WORDS.test(textOf(txn)) || txn.emiIncludesInterest === false) return;
+    const day = interestByDay.get(`${txn.statementId}|${(txn.transactionDate || "").slice(0, 10)}`);
+    if (!day || day.length !== 1) return;
+    const principal = amountOf(txn) - amountOf(day[0]);
+    if (principal > 0) txn.principalAmount = Math.round(principal * 100) / 100;
+  });
+  return annotated;
 }
+
+/** The principal an EMI_PRINCIPAL row repays (interest taken out if it holds some). */
+export const principalOf = (txn) => txn.principalAmount ?? amountOf(txn);
 
 const classOf = (txn) => txn.classification ?? classifyTransaction(txn);
 
@@ -373,7 +396,7 @@ export function spendAmount(txn) {
  * person who took the EMI still owes it every month.
  */
 export function ownerAmount(txn) {
-  return classOf(txn) === EMI_PRINCIPAL ? amountOf(txn) : spendAmount(txn);
+  return classOf(txn) === EMI_PRINCIPAL ? principalOf(txn) : spendAmount(txn);
 }
 
 /** Direction-signed amount: debits positive, credits negative. For exports. */
@@ -437,7 +460,7 @@ export function spendingSummary(rows, unassignedKey = "__unassigned__") {
     else if (cls === EMI_INTEREST || cls === INTEREST) summary.interest += raw;
     else if (cls === TAX) summary.taxes += raw;
     else if (COST_OF_CREDIT.has(cls)) summary.fees += raw;
-    else if (cls === EMI_PRINCIPAL) summary.emiPrincipalBilled += raw;
+    else if (cls === EMI_PRINCIPAL) summary.emiPrincipalBilled += principalOf(txn);
     else if (cls === PAYMENT) summary.payments += raw;
     if (COST_OF_CREDIT.has(cls)) summary.costOfCredit += raw;
 
@@ -461,7 +484,11 @@ export function spendingSummary(rows, unassignedKey = "__unassigned__") {
 
 /**
  * Who pays what on one card's bill, worked out the way the bank works out the
- * amount due: previous balance + charges − payments − credits.
+ * amount due: last bill + charges − payments − credits.
+ *
+ * "Last bill" is the previous statement's amount due when it is held. The
+ * printed previous balance is only a fallback: some banks (SBI) include EMI
+ * principal not yet billed in it, which nobody owes this month.
  *
  * Each person's share is their charges for the cycle (EMI instalments
  * included). A credit first covers whatever the payments left unpaid on the
@@ -472,7 +499,7 @@ export function spendingSummary(rows, unassignedKey = "__unassigned__") {
  * With the statement read correctly,
  * `sum(byOwner) + unclaimedCredits + carried − paidAhead === amountDue`.
  */
-export function billShares(rows, statement, unassignedKey = "__unassigned__") {
+export function billShares(rows, statement, unassignedKey = "__unassigned__", previousStatement = null) {
   const shares = { byOwner: {}, unassigned: 0, unassignedCount: 0, unclaimedCredits: 0, carried: 0, paidAhead: 0 };
   const add = (txn, amount) => {
     const owner = txn.ownerId || unassignedKey;
@@ -496,10 +523,11 @@ export function billShares(rows, statement, unassignedKey = "__unassigned__") {
     if (cls === PAYMENT) paid += amountOf(txn);
     else if (cls === REFUND_CREDIT) credits.push(txn);
     else if (cls === EMI_CONVERSION) return;
-    else if (CHARGES.has(cls) || cls === EMI_PRINCIPAL) add(txn, amountOf(txn));
+    else if (cls === EMI_PRINCIPAL) add(txn, principalOf(txn));
+    else if (CHARGES.has(cls)) add(txn, amountOf(txn));
   });
 
-  const previous = Number(statement?.previousBalance);
+  const previous = num(previousStatement?.totalAmount) ?? num(statement?.previousBalance);
   let unpaid = Number.isFinite(previous) ? previous - paid : 0;
   if (unpaid < 0) {
     shares.paidAhead = -unpaid;

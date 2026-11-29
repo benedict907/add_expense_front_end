@@ -20,6 +20,7 @@ import {
   spendAmount,
   spendingSummary,
   billShares,
+  previousMonth,
   needsOwner as ledgerNeedsOwner,
   countsTowardOwner as ledgerCountsTowardOwner,
   ownerAmount as ledgerOwnerAmount,
@@ -293,14 +294,21 @@ export const CreditCardProvider = ({ children }) => {
             card,
             statement,
             spending,
-            shares: billShares(rows, statement, UNASSIGNED),
+            shares: billShares(
+              rows,
+              statement,
+              UNASSIGNED,
+              statements.find(
+                (s) => s.cardId === card.id && s.statementMonth === previousMonth(selectedMonth)
+              )
+            ),
             total: spending.total,
             byOwner: spending.byOwner,
             unassignedCount: spending.unassignedCount,
             transactionCount: rows.length,
           };
         }),
-    [cards, monthStatements, monthTransactions]
+    [cards, monthStatements, monthTransactions, statements, selectedMonth]
   );
 
   /** Month-over-month series for the trend section. */
