@@ -7,7 +7,7 @@ import {
   formatMonth,
   UNASSIGNED,
 } from "../context/CreditCardContext";
-import { spendingSummary, statementPosition, EMI_PRINCIPAL, EMI_INTEREST, PROCESSING_FEE } from "../utils/cardLedger";
+import { spendingSummary, billShares, statementPosition, EMI_PRINCIPAL, EMI_INTEREST, PROCESSING_FEE } from "../utils/cardLedger";
 import InfoTip from "../components/creditcards/InfoTip";
 import { HELP } from "../components/creditcards/PositionOverview";
 import { SpendingBreakdown } from "../components/creditcards/SpendingOverview";
@@ -73,7 +73,8 @@ const StatementBody = ({ cardId }) => {
   const hue = cardHue(cardId);
 
   const spending = spendingSummary(rows, UNASSIGNED);
-  const byOwner = spending.byOwner;
+  // Each person's share of this bill, adding up to the amount due.
+  const byOwner = billShares(rows, statement, UNASSIGNED).byOwner;
   const position = statementPosition(statement);
   // Worked out from the rows, not the stored figure: statements imported
   // before EMI conversions were recognised counted the conversion in it.

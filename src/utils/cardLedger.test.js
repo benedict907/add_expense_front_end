@@ -9,6 +9,7 @@ import {
   portfolioPosition,
   spendAmount,
   spendingSummary,
+  billShares,
   statementPosition,
   EMI_CONVERSION,
   EMI_INTEREST,
@@ -340,3 +341,37 @@ describe("per-person share includes EMI instalments", () => {
     expect(s.byOwner.jithin).toBeCloseTo(2728.1 + 167.4 + 30.13, 2);
   });
 });
+
+describe("bill shares add up to the amount due", () => {
+  const M = "icici_2026-11";
+  const charges = [
+    row(M, "e1", { transactionDate: "2026-10-13", description: "Principal Amount Amortization - <21/24>IND*AMAZON", amount: 2728.1, transactionType: "EMI", isEMI: true, emiNumber: 21, emiTenure: 24, ownerId: "jithin" }),
+    row(M, "e2", { transactionDate: "2026-10-13", description: "Interest Amount Amortization -", amount: 167.4, transactionType: "INTEREST", isEMI: true, ownerId: "jithin" }),
+    row(M, "e3", { transactionDate: "2026-10-13", description: "IGST-CI@18%", amount: 30.13, transactionType: "FEE", ownerId: "jithin" }),
+    row(M, "b1", { transactionDate: "2026-10-23", description: "AMAZON PAY IN E COMMERC", amount: 744, transactionType: "PURCHASE", ownerId: "me" }),
+    row(M, "b2", { transactionDate: "2026-11-03", description: "AMAZON PAY IN GROCERY", amount: 373, transactionType: "PURCHASE", ownerId: "me" }),
+    row(M, "b3", { transactionDate: "2026-11-03", description: "AMAZON PAY IN GROCERY", amount: 1228, transactionType: "PURCHASE", ownerId: "me" }),
+    row(M, "c1", { transactionDate: "2026-10-24", description: "AMAZON PAY IN E COMMERC", amount: 298, transactionType: "CREDIT", ownerId: "me" }),
+  ];
+
+  it("spends a credit on the previous bill's unpaid part first", () => {
+    const rows = annotateTransactions([
+      ...charges,
+      row(M, "p1", { transactionDate: "2026-10-29", description: "INFINITY PAYMENT RECEIVED, THANK YOU", amount: 7979.44, transactionType: "PAYMENT" }),
+    ]);
+    const s = billShares(rows, { previousBalance: 8277.44 }, "__u__");
+    expect(s.byOwner.jithin).toBeCloseTo(2925.63, 2);
+    expect(s.byOwner.me).toBeCloseTo(2345, 2);
+    expect(s.carried).toBe(0);
+  });
+
+  it("lets a credit reduce its owner's share when the last bill was paid in full", () => {
+    const rows = annotateTransactions([
+      ...charges,
+      row(M, "p1", { transactionDate: "2026-10-29", description: "INFINITY PAYMENT RECEIVED, THANK YOU", amount: 8277.44, transactionType: "PAYMENT" }),
+    ]);
+    const s = billShares(rows, { previousBalance: 8277.44 }, "__u__");
+    expect(s.byOwner.me).toBeCloseTo(2345 - 298, 2);
+  });
+});
+

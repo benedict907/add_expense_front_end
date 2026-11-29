@@ -45,11 +45,11 @@ export const cardHue = (cardId = "") => {
 
 const CardTile = ({ summary }) => {
   const { ownersById, selectedMonth, monthTransactions } = useCreditCards();
-  const { card, statement, total, byOwner, unassignedCount } = summary;
+  const { card, statement, shares } = summary;
+  const { byOwner, unassignedCount } = shares;
   const position = statementPosition(statement);
   const hue = cardHue(card.id);
   const unassignedAmount = byOwner[UNASSIGNED] || 0;
-  const emiPrincipal = summary.spending?.emiPrincipalBilled || 0;
   const [copied, setCopied] = useState(false);
 
   const ownerRows = Object.entries(byOwner)
@@ -144,17 +144,10 @@ const CardTile = ({ summary }) => {
           <p className="mt-1 text-[11px] text-amber">No statement imported yet</p>
         )}
 
-        {/* Billed = spending + EMI instalments, so the per-person rows below
-            (each person's spending plus their EMIs) add up to it. */}
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/6 pt-3 text-[12px]">
-          <span className="text-low">Billed this cycle</span>
-          <span className="tnum font-medium text-hi">{currency(total + emiPrincipal)}</span>
-        </div>
-        {emiPrincipal > 0 && (
-          <p className="tnum mt-0.5 text-[11px] text-low">
-            {currency(total)} spent · {currency(emiPrincipal)} EMI instalments
-          </p>
-        )}
+        {/* Each person's share of this bill. With the previous balance,
+            payments and credits accounted for, the rows add up to the amount
+            due above. */}
+        <p className="eyebrow mt-4 border-t border-white/6 pt-3">Who pays</p>
 
         <div className="mt-2 flex-1 space-y-1.5">
           {ownerRows.map(([ownerId, amount]) => (
@@ -166,14 +159,24 @@ const CardTile = ({ summary }) => {
             </div>
           ))}
 
-          {/* Cashback and waivers nobody has claimed still reduce the card's
-              spending; show them so the rows add up to the total above. */}
-          {Math.abs(summary.spending?.unattributedCredits || 0) >= 0.5 && (
+          {shares.carried >= 0.5 && (
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="truncate text-low">Unpaid from last bill</span>
+              <span className="tnum shrink-0 text-hi">{currency(shares.carried)}</span>
+            </div>
+          )}
+
+          {Math.abs(shares.unclaimedCredits) >= 0.5 && (
             <div className="flex items-center justify-between gap-2 text-[12px]">
               <span className="truncate text-low">Unclaimed cashback & credits</span>
-              <span className="tnum shrink-0 text-mint">
-                {currency(summary.spending.unattributedCredits)}
-              </span>
+              <span className="tnum shrink-0 text-mint">{currency(shares.unclaimedCredits)}</span>
+            </div>
+          )}
+
+          {shares.paidAhead >= 0.5 && (
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="truncate text-low">Paid ahead</span>
+              <span className="tnum shrink-0 text-mint">{currency(-shares.paidAhead)}</span>
             </div>
           )}
 

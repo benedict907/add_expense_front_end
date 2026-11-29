@@ -457,6 +457,73 @@ export function spendingSummary(rows, unassignedKey = "__unassigned__") {
   return summary;
 }
 
+// ---------- splitting one bill ----------
+
+/**
+ * Who pays what on one card's bill, worked out the way the bank works out the
+ * amount due: previous balance + charges − payments − credits.
+ *
+ * Each person's share is their charges for the cycle (EMI instalments
+ * included). A credit first covers whatever the payments left unpaid on the
+ * previous bill — that refund has already been spent settling the last bill —
+ * and only the rest reduces its owner's share. Unpaid previous balance no
+ * credit covered shows as `carried`; an overpayment shows as `paidAhead`.
+ *
+ * With the statement read correctly,
+ * `sum(byOwner) + unclaimedCredits + carried − paidAhead === amountDue`.
+ */
+export function billShares(rows, statement, unassignedKey = "__unassigned__") {
+  const shares = { byOwner: {}, unassigned: 0, unassignedCount: 0, unclaimedCredits: 0, carried: 0, paidAhead: 0 };
+  const add = (txn, amount) => {
+    const owner = txn.ownerId || unassignedKey;
+    shares.byOwner[owner] = (shares.byOwner[owner] || 0) + amount;
+    if (!txn.ownerId) {
+      shares.unassigned += amount;
+      shares.unassignedCount += 1;
+    }
+  };
+
+  // A purchase converted to EMI on this same statement is cancelled by the
+  // bank's reversal; only its instalments are billed.
+  const reversed = new Set(
+    rows.filter((txn) => txn.emiLink?.role === "REVERSAL").map((txn) => txn.emiLink.groupId)
+  );
+  const credits = [];
+  let paid = 0;
+  rows.forEach((txn) => {
+    const cls = classOf(txn);
+    if (txn.emiLink?.role === "ORIGINAL_PURCHASE" && reversed.has(txn.emiLink.groupId)) return;
+    if (cls === PAYMENT) paid += amountOf(txn);
+    else if (cls === REFUND_CREDIT) credits.push(txn);
+    else if (cls === EMI_CONVERSION) return;
+    else if (CHARGES.has(cls) || cls === EMI_PRINCIPAL) add(txn, amountOf(txn));
+  });
+
+  const previous = Number(statement?.previousBalance);
+  let unpaid = Number.isFinite(previous) ? previous - paid : 0;
+  if (unpaid < 0) {
+    shares.paidAhead = -unpaid;
+    unpaid = 0;
+  }
+
+  credits
+    .slice()
+    .sort((a, b) => (a.transactionDate || "").localeCompare(b.transactionDate || ""))
+    .forEach((txn) => {
+      const used = Math.min(unpaid, amountOf(txn));
+      unpaid -= used;
+      const rest = amountOf(txn) - used;
+      if (rest <= 0) return;
+      if (txn.ownerId || needsOwner(txn)) add(txn, -rest);
+      else shares.unclaimedCredits -= rest;
+    });
+
+  const paise = (x) => Math.round(x * 100) / 100;
+  shares.carried = paise(unpaid);
+  shares.paidAhead = paise(shares.paidAhead);
+  return shares;
+}
+
 // ---------- statement position ----------
 
 const num = (value) => (value === null || value === undefined || value === "" ? null : Number(value));
