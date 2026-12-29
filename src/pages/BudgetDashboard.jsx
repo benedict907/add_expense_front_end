@@ -12,7 +12,6 @@ import NextMonthDues from "../components/NextMonthDues";
 import SpendChart from "../components/SpendChart";
 import Reveal from "../components/Reveal";
 import AnimatedNumber from "../components/AnimatedNumber";
-import { isCardAccount } from "../constants";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { fetchDueData } from "../store/dueSlice";
 import {
@@ -122,7 +121,7 @@ const isSameDay = (value, day) => {
 };
 
 const FlowCard = () => {
-  const { expenses, bankBalance, pendingSpendDues } = useBudget();
+  const { expenses, balance, pendingSpendDues } = useBudget();
 
   const now = new Date();
   const daysInMonth = new Date(
@@ -133,22 +132,15 @@ const FlowCard = () => {
   const daysLeft = daysInMonth - now.getDate() + 1; // today counts
 
   // Unpaid dues are money already claimed — ring-fence them before dividing up.
-  // Card dues are excluded: a card bill counts on the day it is paid.
-  // Card swipes are left out of today's spend for the same reason — they have
-  // not touched the bank balance, so there is nothing to add back.
+  // Card dues are excluded: card bills are never part of safe-to-spend.
   const spentToday = expenses
-    .filter(
-      (e) =>
-        e.type === "expense" &&
-        !isCardAccount(e.account) &&
-        isSameDay(e.date, now)
-    )
+    .filter((e) => e.type === "expense" && isSameDay(e.date, now))
     .reduce((sum, e) => sum + (e.amount || 0), 0);
 
   // The pot as it stood at the start of today, spread across the days that
-  // remain. Built on the bank balance alone, so a card swipe eats into the
-  // allowance when its bill is paid, not on the day you make it.
-  const potBeforeToday = bankBalance + spentToday - pendingSpendDues;
+  // remain. Built on the same safe-to-spend figure the dashboard leads with, so
+  // a card swipe counts on the day you make it and its bill never does.
+  const potBeforeToday = balance + spentToday - pendingSpendDues;
   const dailyBudget = Math.max(potBeforeToday, 0) / daysLeft;
 
   return (
@@ -156,7 +148,6 @@ const FlowCard = () => {
       <SpendChart
         expenses={expenses}
         dailyBudget={dailyBudget}
-        spentToday={spentToday}
         daysLeft={daysLeft}
       />
     </section>

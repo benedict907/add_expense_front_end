@@ -63,6 +63,26 @@ describe("paying a card bill", () => {
   });
 });
 
+describe("safe to spend", () => {
+  it("is money in minus money out, whatever card bills were paid", () => {
+    const { safeToSpend, grossIncome, totalSpent } = run(
+      [
+        { amount: 3000, account: "cash" },
+        { amount: 2000, account: "hdfc" },
+        { amount: 1589, account: "hdfc", type: CARD_PAYMENT },
+      ],
+      {
+        dues: [
+          { amount: 700, account: "sbi", status: "paid", monthKey: MONTH },
+          { amount: 1000, status: "paid", monthKey: MONTH }, // rent
+        ],
+      }
+    );
+    expect(safeToSpend).toBe(94000);
+    expect(safeToSpend).toBe(grossIncome - totalSpent);
+  });
+});
+
 describe("outstanding across months", () => {
   it("survives the month rolling over", () => {
     // July's swipe is still owed in August; it must not vanish from the
@@ -143,7 +163,7 @@ describe("a due that settles a card", () => {
   });
 
   it("is left out of the pending-dues ring fence", () => {
-    // Card spending reaches the allowance when the bill is paid, not before.
+    // Card bills are never part of safe-to-spend, so nothing is held for them.
     const { pendingSpendDues } = run(swipe, {
       dues: [
         { ...bill, status: "pending" },
