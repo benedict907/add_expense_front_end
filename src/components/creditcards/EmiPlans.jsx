@@ -28,7 +28,7 @@ const STATUS = {
   NOT_SEEN: {
     label: "Not on latest statement",
     hue: "var(--color-amber)",
-    help: "This plan was not on the card's most recent statement. It may have been closed or foreclosed — check with the bank.",
+    help: "This plan was not on the card's latest statement up to the selected month. It may have been closed or foreclosed — check with the bank.",
   },
   COMPLETED: { label: "Completed", hue: "var(--color-mint)" },
 };
@@ -80,7 +80,7 @@ const PlanCard = ({ plan, cardName, showCard }) => {
         <Row label="Converted on">{shortDate(plan.conversionDate) || UNKNOWN}</Row>
         <Row
           label="Monthly EMI"
-          tip="Principal plus interest for one instalment, from the latest statement."
+          tip="Principal plus interest for one instalment, from the latest statement up to the selected month."
         >
           {money(plan.monthlyEmi)}
         </Row>
@@ -88,7 +88,7 @@ const PlanCard = ({ plan, cardName, showCard }) => {
         <Row label="Interest part">{money(plan.interestComponent)}</Row>
         <Row
           label="Remaining principal"
-          tip="Original amount less the principal of every instalment billed so far. Unknown unless all of those instalments are on statements you have imported."
+          tip="Original amount less the principal of every instalment billed up to the selected month. Unknown unless all of those instalments are on statements you have imported."
         >
           {money(plan.remainingPrincipal)}
         </Row>
@@ -98,7 +98,7 @@ const PlanCard = ({ plan, cardName, showCard }) => {
         >
           {plan.remaining === 0 ? currency(0) : money(plan.scheduledRemaining)}
         </Row>
-        <Row label="Interest paid so far" tip="EMI interest on the statements you have imported.">
+        <Row label="Interest paid so far" tip="EMI interest on the statements you have imported, up to the selected month.">
           {currencyExact(plan.interestPaidTracked || 0)}
         </Row>
         <Row label="Processing fee">{money(plan.processingFees)}</Row>
@@ -130,7 +130,7 @@ const EmiPlans = ({ cardFilter = null }) => {
           EMI plans
           <InfoTip
             align="left"
-            text="Built from the EMI rows on your statements. A plan's interest and fees count as spending; its principal does not, because the purchase was counted when it was made."
+            text="Built from the EMI rows on your statements up to the selected month. A plan's interest and fees count as spending; its principal does not, because the purchase was counted when it was made."
           />
         </p>
         {completedCount > 0 && (

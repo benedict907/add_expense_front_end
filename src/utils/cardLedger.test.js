@@ -199,6 +199,32 @@ describe("EMI plan tracking for the SBI instalment", () => {
   });
 });
 
+describe("EMI plans as of a month", () => {
+  const legs = (month, n) => [
+    row(`kotak_${month}`, `p${n}`, { transactionDate: `${month}-15`, description: `EMI PRIN FOR IDIGIT (00${n}/003)`, amount: 1000 + n, transactionType: "EMI", isEMI: true, emiNumber: n, emiTenure: 3 }),
+    row(`kotak_${month}`, `i${n}`, { transactionDate: `${month}-15`, description: `EMI INT-IDIGIT (00${n}/003)`, amount: 100 - n, transactionType: "INTEREST", isEMI: true, emiNumber: n, emiTenure: 3 }),
+  ];
+  const rows = annotateTransactions([...legs("2026-06", 1), ...legs("2026-07", 2), ...legs("2026-08", 3)]);
+  const at = (month) => buildEmiPlans(rows, month).plans;
+
+  it("ignores statements after that month", () => {
+    const [june] = at("2026-06");
+    expect([june.paid, june.remaining, june.status]).toEqual([1, 2, "ACTIVE"]);
+    expect(june.monthlyEmi).toBe(1100);
+    expect(june.interestPaidTracked).toBe(99);
+    const [july] = at("2026-07");
+    expect([july.paid, july.remaining]).toEqual([2, 1]);
+    expect(july.interestPaidTracked).toBe(197);
+    expect(emiOutstanding(at("2026-07")).remainingInstalments).toBe(1);
+    expect(at("2026-08")[0].status).toBe("COMPLETED");
+  });
+
+  it("has no plan before the first instalment, and carries the last one forward", () => {
+    expect(at("2026-05")).toHaveLength(0);
+    expect(at("2026-12")[0].paid).toBe(3);
+  });
+});
+
 describe("statement position", () => {
   const sbi = {
     cardId: "sbi",

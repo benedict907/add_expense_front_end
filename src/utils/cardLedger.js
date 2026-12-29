@@ -645,8 +645,14 @@ const round2 = (value) => (value == null ? null : Math.round(value * 100) / 100)
  *
  * Anything the statements do not establish is null — the UI shows it as
  * unknown. Nothing is estimated from a rate or a schedule.
+ *
+ * With `asOfMonth` (YYYY-MM), later statements are ignored, so plans read as
+ * they stood that month.
  */
-export function buildEmiPlans(annotated) {
+export function buildEmiPlans(allAnnotated, asOfMonth = null) {
+  const annotated = asOfMonth
+    ? allAnnotated.filter((txn) => txn.statementMonth && txn.statementMonth <= asOfMonth)
+    : allAnnotated;
   const plans = new Map();
   const legsByStatement = new Map();
 

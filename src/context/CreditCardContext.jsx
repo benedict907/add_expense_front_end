@@ -275,11 +275,11 @@ export const CreditCardProvider = ({ children }) => {
   /** What the banks say: payable now, credit balances, outstanding. */
   const position = useMemo(() => portfolioPosition(monthStatements), [monthStatements]);
 
-  /** EMI plans built from every statement held, newest data winning. */
+  /** EMI plans as they stood in the selected month: later statements are ignored. */
   const emi = useMemo(() => {
-    const { plans, unlinkedLegs } = buildEmiPlans(transactions);
+    const { plans, unlinkedLegs } = buildEmiPlans(transactions, selectedMonth);
     return { plans, unlinkedLegs, outstanding: emiOutstanding(plans) };
-  }, [transactions]);
+  }, [transactions, selectedMonth]);
 
   /** Per-card breakdown, including cards with no statement this month. */
   const cardSummaries = useMemo(
