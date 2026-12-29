@@ -26,19 +26,14 @@ describe("a card swipe", () => {
     expect(cardOutstanding).toBe(2000);
     expect(outstandingByCard).toEqual({ hdfc: 2000 });
   });
-
-  it("reduces what is safe to spend", () => {
-    expect(run(swipe).safeToSpend).toBe(98000);
-  });
 });
 
 describe("a cash spend", () => {
-  it("moves the bank balance and safe-to-spend together", () => {
-    const { bankBalance, safeToSpend, cardOutstanding } = run([
+  it("moves the bank balance and leaves the cards alone", () => {
+    const { bankBalance, cardOutstanding } = run([
       { amount: 2000, account: "cash" },
     ]);
     expect(bankBalance).toBe(98000);
-    expect(safeToSpend).toBe(98000);
     expect(cardOutstanding).toBe(0);
   });
 });
@@ -61,10 +56,6 @@ describe("paying a card bill", () => {
 
   it("clears the outstanding", () => {
     expect(run(swipeThenPay).cardOutstanding).toBe(0);
-  });
-
-  it("leaves safe-to-spend unchanged from the moment of the swipe", () => {
-    expect(run(swipeThenPay).safeToSpend).toBe(98000);
   });
 
   it("never lands in a category budget", () => {
@@ -129,12 +120,11 @@ describe("a due that settles a card", () => {
   });
 
   it("moves the cash and clears the card when paid", () => {
-    const { bankBalance, cardOutstanding, safeToSpend } = run(swipe, {
+    const { bankBalance, cardOutstanding } = run(swipe, {
       dues: [{ ...bill, status: "paid" }],
     });
     expect(bankBalance).toBe(98000);
     expect(cardOutstanding).toBe(0);
-    expect(safeToSpend).toBe(98000); // unchanged by the act of paying
   });
 
   it("keeps settling the card in later months", () => {
@@ -153,8 +143,7 @@ describe("a due that settles a card", () => {
   });
 
   it("is left out of the pending-dues ring fence", () => {
-    // Outstanding already holds this money back inside safeToSpend; fencing
-    // the pending due too would subtract the same bill twice.
+    // Card spending reaches the allowance when the bill is paid, not before.
     const { pendingSpendDues } = run(swipe, {
       dues: [
         { ...bill, status: "pending" },
