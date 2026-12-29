@@ -24,7 +24,7 @@ export const HELP = {
   notYetBilled:
     "Total outstanding minus total amount due. On a card with EMIs this is mostly the principal of instalments still to come — owed, but not payable now.",
   emi:
-    "Principal still to repay on EMI plans, worked out only from instalments printed on your statements. Future instalments are not this month's payable and are not counted as spending.",
+    "Principal still to repay on EMI plans, worked out only from instalments printed on your statements up to the selected month. Future instalments are not this month's payable and are not counted as spending.",
 };
 
 const dueLabel = (iso) => {

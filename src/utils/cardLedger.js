@@ -645,8 +645,14 @@ const round2 = (value) => (value == null ? null : Math.round(value * 100) / 100)
  *
  * Anything the statements do not establish is null — the UI shows it as
  * unknown. Nothing is estimated from a rate or a schedule.
+ *
+ * With `asOfMonth` (YYYY-MM), later statements are ignored, so plans read as
+ * they stood that month.
  */
-export function buildEmiPlans(annotated) {
+export function buildEmiPlans(allAnnotated, asOfMonth = null) {
+  const annotated = asOfMonth
+    ? allAnnotated.filter((txn) => txn.statementMonth && txn.statementMonth <= asOfMonth)
+    : allAnnotated;
   const plans = new Map();
   const legsByStatement = new Map();
 
@@ -832,6 +838,17 @@ export function buildEmiPlans(annotated) {
       (total, m) => total + (plan.legs[m].interest ? amountOf(plan.legs[m].interest) : 0),
       0
     );
+    // Every row of the plan, and who they are assigned to.
+    const rows = [
+      ...new Set([
+        ...months.flatMap((m) =>
+          ["principal", "instalment", "interest"].map((c) => plan.legs[m][c]).filter(Boolean)
+        ),
+        ...fees,
+      ]),
+    ];
+    const ownerIds = [...new Set(rows.map((r) => r.ownerId).filter(Boolean))];
+
     const monthlyEmi = instalmentOf(last);
     const remaining = Math.max(plan.tenure - paid, 0);
     const lastSeenIndex = monthIndex(lastMonth);
@@ -876,6 +893,10 @@ export function buildEmiPlans(annotated) {
       // whole statement, so it cannot be attributed to a single plan.
       taxes: null,
       status,
+      transactions: rows.map(({ statementId, transactionId }) => ({ statementId, transactionId })),
+      ownerIds,
+      // The one person every row belongs to; null when unset, partial or mixed.
+      ownerId: ownerIds.length === 1 && rows.every((r) => r.ownerId) ? ownerIds[0] : null,
     };
   });
 

@@ -6,22 +6,27 @@ import { Check, Plus, Alert } from "../Icons";
 /**
  * Owner assignment sheet. One tap per owner — the list can be long, so the
  * chips are large and the sheet closes as soon as the write succeeds.
+ *
+ * Takes one transaction (`txn`), or a whole EMI plan (`plan`), which is always
+ * remembered for every month.
  */
-const OwnerSheet = ({ txn, open, onClose }) => {
-  const { owners, setOwner, addOwner } = useCreditCards();
+const OwnerSheet = ({ txn = null, plan = null, open, onClose }) => {
+  const { owners, setOwner, setEmiPlanOwner, addOwner } = useCreditCards();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [applyRule, setApplyRule] = useState(true);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
 
-  if (!txn) return null;
+  const target = plan || txn;
+  if (!target) return null;
 
   const apply = async (ownerId) => {
     setBusy(ownerId || "clear");
     setError("");
     try {
-      await setOwner(txn, ownerId, { applyRule: applyRule && Boolean(ownerId) });
+      if (plan) await setEmiPlanOwner(plan, ownerId);
+      else await setOwner(txn, ownerId, { applyRule: applyRule && Boolean(ownerId) });
       onClose();
     } catch (exc) {
       setError(exc.message || "Could not update the owner");
@@ -51,18 +56,20 @@ const OwnerSheet = ({ txn, open, onClose }) => {
     <Modal
       open={open}
       onClose={onClose}
-      title="Who spent this?"
-      subtitle={txn.description}
+      title={plan ? "Whose EMI is this?" : "Who spent this?"}
+      subtitle={plan ? plan.merchant || "EMI plan" : txn.description}
       icon={<Check className="h-4 w-4" />}
     >
       <p className="tnum mb-4 text-[13px] text-mid">
-        {currencyExact(txn.amount)}
-        {txn.isEMI && <span className="ml-2 text-violet">EMI</span>}
+        {plan
+          ? `${plan.monthlyEmi != null ? `${currencyExact(plan.monthlyEmi)} a month · ` : ""}${plan.tenure} instalments`
+          : currencyExact(txn.amount)}
+        {(plan || txn.isEMI) && <span className="ml-2 text-violet">EMI</span>}
       </p>
 
       <div className="grid grid-cols-2 gap-2">
         {owners.map((owner) => {
-          const active = txn.ownerId === owner.ownerId;
+          const active = target.ownerId === owner.ownerId;
           const hue = owner.color || "var(--color-mint)";
           return (
             <button
@@ -112,18 +119,25 @@ const OwnerSheet = ({ txn, open, onClose }) => {
         </form>
       )}
 
-      <label className="mt-4 flex items-start gap-2.5 rounded-xl bg-black/25 px-3 py-2.5 text-[12px] text-mid">
-        <input
-          type="checkbox"
-          checked={applyRule}
-          onChange={(e) => setApplyRule(e.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-[var(--color-lime)]"
-        />
-        <span>
-          Remember this for {txn.merchant || "this merchant"} on this card, and use it
-          for future statements.
-        </span>
-      </label>
+      {plan ? (
+        <p className="mt-4 rounded-xl bg-black/25 px-3 py-2.5 text-[12px] text-mid">
+          Applies to this EMI&apos;s instalments, interest and fees in every month, and to
+          future statements. It replaces owners already set on those rows.
+        </p>
+      ) : (
+        <label className="mt-4 flex items-start gap-2.5 rounded-xl bg-black/25 px-3 py-2.5 text-[12px] text-mid">
+          <input
+            type="checkbox"
+            checked={applyRule}
+            onChange={(e) => setApplyRule(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-[var(--color-lime)]"
+          />
+          <span>
+            Remember this for {txn.merchant || "this merchant"} on this card, and use it
+            for future statements.
+          </span>
+        </label>
+      )}
 
       {error && (
         <p className="mt-3 flex items-start gap-2 rounded-xl border border-coral/25 bg-coral/10 px-3 py-2 text-[12px] text-coral">
@@ -132,7 +146,7 @@ const OwnerSheet = ({ txn, open, onClose }) => {
         </p>
       )}
 
-      {txn.ownerId && (
+      {(plan ? plan.ownerIds.length > 0 : txn.ownerId) && (
         <button
           type="button"
           disabled={Boolean(busy)}

@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { useCreditCards, currency, currencyExact } from "../../context/CreditCardContext";
 import InfoTip from "./InfoTip";
-import { Layers } from "../Icons";
+import OwnerSheet from "./OwnerSheet";
+import { Alert, Layers, Pencil } from "../Icons";
 
 /**
  * Every EMI plan the statements reveal, with what is and is not known.
@@ -28,7 +29,7 @@ const STATUS = {
   NOT_SEEN: {
     label: "Not on latest statement",
     hue: "var(--color-amber)",
-    help: "This plan was not on the card's most recent statement. It may have been closed or foreclosed — check with the bank.",
+    help: "This plan was not on the card's latest statement up to the selected month. It may have been closed or foreclosed — check with the bank.",
   },
   COMPLETED: { label: "Completed", hue: "var(--color-mint)" },
 };
@@ -43,7 +44,38 @@ const Row = ({ label, children, tip }) => (
   </div>
 );
 
-const PlanCard = ({ plan, cardName, showCard }) => {
+const OwnerButton = ({ plan, ownersById, onEdit }) => {
+  const nameOf = (id) => ownersById[id]?.name || "Unknown";
+  if (plan.ownerIds.length === 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => onEdit(plan)}
+        className="badge border border-amber/35 bg-amber/12 px-2.5 py-1 text-amber"
+      >
+        <Alert className="h-3 w-3" />
+        Set owner
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onEdit(plan)}
+      className="badge border border-white/8 bg-white/5 px-2.5 py-1 text-hi"
+      title={plan.ownerIds.map(nameOf).join(", ")}
+    >
+      {plan.ownerId
+        ? nameOf(plan.ownerId)
+        : plan.ownerIds.length === 1
+          ? `Partly ${nameOf(plan.ownerIds[0])}`
+          : "Mixed owners"}
+      <Pencil className="h-3 w-3 text-low" />
+    </button>
+  );
+};
+
+const PlanCard = ({ plan, cardName, showCard, ownersById, onEditOwner }) => {
   const status = STATUS[plan.status];
   const progress = plan.tenure ? Math.min(plan.paid / plan.tenure, 1) : 0;
   return (
@@ -76,11 +108,17 @@ const PlanCard = ({ plan, cardName, showCard }) => {
       </div>
 
       <div className="mt-2.5 divide-y divide-white/5">
+        <Row
+          label="Owner"
+          tip="Whose EMI this is. Setting it covers this plan's instalments, interest and fees in every month, including future statements."
+        >
+          <OwnerButton plan={plan} ownersById={ownersById} onEdit={onEditOwner} />
+        </Row>
         <Row label="Original purchase">{money(plan.originalAmount)}</Row>
         <Row label="Converted on">{shortDate(plan.conversionDate) || UNKNOWN}</Row>
         <Row
           label="Monthly EMI"
-          tip="Principal plus interest for one instalment, from the latest statement."
+          tip="Principal plus interest for one instalment, from the latest statement up to the selected month."
         >
           {money(plan.monthlyEmi)}
         </Row>
@@ -88,7 +126,7 @@ const PlanCard = ({ plan, cardName, showCard }) => {
         <Row label="Interest part">{money(plan.interestComponent)}</Row>
         <Row
           label="Remaining principal"
-          tip="Original amount less the principal of every instalment billed so far. Unknown unless all of those instalments are on statements you have imported."
+          tip="Original amount less the principal of every instalment billed up to the selected month. Unknown unless all of those instalments are on statements you have imported."
         >
           {money(plan.remainingPrincipal)}
         </Row>
@@ -98,7 +136,7 @@ const PlanCard = ({ plan, cardName, showCard }) => {
         >
           {plan.remaining === 0 ? currency(0) : money(plan.scheduledRemaining)}
         </Row>
-        <Row label="Interest paid so far" tip="EMI interest on the statements you have imported.">
+        <Row label="Interest paid so far" tip="EMI interest on the statements you have imported, up to the selected month.">
           {currencyExact(plan.interestPaidTracked || 0)}
         </Row>
         <Row label="Processing fee">{money(plan.processingFees)}</Row>
@@ -114,7 +152,8 @@ const PlanCard = ({ plan, cardName, showCard }) => {
 };
 
 const EmiPlans = ({ cardFilter = null }) => {
-  const { emi, cardsById } = useCreditCards();
+  const { emi, cardsById, ownersById } = useCreditCards();
+  const [editing, setEditing] = useState(null);
   const [showCompleted, setShowCompleted] = useState(false);
 
   const plans = emi.plans.filter((p) => !cardFilter || p.cardId === cardFilter);
@@ -130,7 +169,7 @@ const EmiPlans = ({ cardFilter = null }) => {
           EMI plans
           <InfoTip
             align="left"
-            text="Built from the EMI rows on your statements. A plan's interest and fees count as spending; its principal does not, because the purchase was counted when it was made."
+            text="Built from the EMI rows on your statements up to the selected month. A plan's interest and fees count as spending; its principal does not, because the purchase was counted when it was made."
           />
         </p>
         {completedCount > 0 && (
@@ -150,6 +189,8 @@ const EmiPlans = ({ cardFilter = null }) => {
               plan={plan}
               cardName={cardsById[plan.cardId]?.cardName || plan.cardId}
               showCard={!cardFilter}
+              ownersById={ownersById}
+              onEditOwner={setEditing}
             />
           ))}
         </ul>
@@ -164,6 +205,8 @@ const EmiPlans = ({ cardFilter = null }) => {
       <p className="mt-3 text-[11px] text-low">
         A new plan appears once its first instalment is billed.
       </p>
+
+      <OwnerSheet plan={editing} open={Boolean(editing)} onClose={() => setEditing(null)} />
     </section>
   );
 };
