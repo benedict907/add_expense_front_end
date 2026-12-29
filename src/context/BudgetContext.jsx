@@ -220,8 +220,8 @@ export const BudgetProvider = ({ children }) => {
     extraIncome: totalIncome,
     grossIncome,
     billsPaid,
-    bankBalance,
     outstandingByCard,
+    safeToSpend,
     categorySpending,
   } = summarize(expenses, {
     income,
@@ -229,9 +229,9 @@ export const BudgetProvider = ({ children }) => {
     monthKey: currentMonthKey,
   });
 
-  // `balance` is what the dashboard leads with: the cash you hold. Card
-  // outstanding is not deducted from it.
-  const balance = bankBalance;
+  // `balance` is what the dashboard leads with: money in minus money out. Card
+  // bill payments are not in it; the dues section tracks those.
+  const balance = safeToSpend;
 
   // Check if category is over budget
   const isOverBudget = (category) => {
@@ -270,7 +270,6 @@ export const BudgetProvider = ({ children }) => {
     grossIncome,
     billsPaid,
     balance,
-    bankBalance,
     outstandingByCard,
     categorySpending,
     isOverBudget,
