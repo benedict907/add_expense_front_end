@@ -70,5 +70,12 @@ export const assignOwnerBulk = ({
     body: { ownerId, month, cardIds, onlyUnassigned, spendOnly, applyRule },
   });
 
+/** Set (or clear) an EMI plan's owner on every month, past and future. */
+export const assignEmiPlanOwner = ({ cardId, tenure, startMonth, ownerId, transactions }) =>
+  request("/emi-plans/owner", {
+    method: "PATCH",
+    body: { cardId, tenure, startMonth, ownerId, transactions },
+  });
+
 export const createOwner = (name, color) =>
   request("/owners", { method: "POST", body: { name, color } });

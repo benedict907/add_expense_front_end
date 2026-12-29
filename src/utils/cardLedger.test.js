@@ -219,6 +219,16 @@ describe("EMI plans as of a month", () => {
     expect(at("2026-08")[0].status).toBe("COMPLETED");
   });
 
+  it("reports the plan's rows and the owner they share", () => {
+    const owned = (pick) => buildEmiPlans(rows.map((r) => ({ ...r, ownerId: pick(r) }))).plans[0];
+    expect(owned(() => null)).toMatchObject({ ownerId: null, ownerIds: [] });
+    expect(owned(() => "me").ownerId).toBe("me");
+    expect(owned((r) => (r.transactionId === "p1" ? "me" : null))).toMatchObject({ ownerId: null, ownerIds: ["me"] });
+    expect(owned((r) => (r.transactionId === "p1" ? "me" : "partner")).ownerIds).toHaveLength(2);
+    expect(at("2026-06")[0].transactions).toHaveLength(2);
+    expect(buildEmiPlans(rows).plans[0].transactions).toHaveLength(6);
+  });
+
   it("has no plan before the first instalment, and carries the last one forward", () => {
     expect(at("2026-05")).toHaveLength(0);
     expect(at("2026-12")[0].paid).toBe(3);

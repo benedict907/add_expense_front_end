@@ -838,6 +838,17 @@ export function buildEmiPlans(allAnnotated, asOfMonth = null) {
       (total, m) => total + (plan.legs[m].interest ? amountOf(plan.legs[m].interest) : 0),
       0
     );
+    // Every row of the plan, and who they are assigned to.
+    const rows = [
+      ...new Set([
+        ...months.flatMap((m) =>
+          ["principal", "instalment", "interest"].map((c) => plan.legs[m][c]).filter(Boolean)
+        ),
+        ...fees,
+      ]),
+    ];
+    const ownerIds = [...new Set(rows.map((r) => r.ownerId).filter(Boolean))];
+
     const monthlyEmi = instalmentOf(last);
     const remaining = Math.max(plan.tenure - paid, 0);
     const lastSeenIndex = monthIndex(lastMonth);
@@ -882,6 +893,10 @@ export function buildEmiPlans(allAnnotated, asOfMonth = null) {
       // whole statement, so it cannot be attributed to a single plan.
       taxes: null,
       status,
+      transactions: rows.map(({ statementId, transactionId }) => ({ statementId, transactionId })),
+      ownerIds,
+      // The one person every row belongs to; null when unset, partial or mixed.
+      ownerId: ownerIds.length === 1 && rows.every((r) => r.ownerId) ? ownerIds[0] : null,
     };
   });
 

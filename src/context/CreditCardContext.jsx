@@ -369,6 +369,16 @@ export const CreditCardProvider = ({ children }) => {
     []
   );
 
+  /** Assign a whole EMI plan. Covers every month held, not just up to the selected one. */
+  const setEmiPlanOwner = useCallback(
+    async (plan, ownerId) => {
+      const whole = buildEmiPlans(transactions).plans.find((p) => p.id === plan.id) || plan;
+      const { cardId, tenure, startMonth, transactions: rows } = whole;
+      return api.assignEmiPlanOwner({ cardId, tenure, startMonth, ownerId, transactions: rows });
+    },
+    [transactions]
+  );
+
   const setOwnerBulk = useCallback(
     (options) => api.assignOwnerBulk({ month: selectedMonth, ...options }),
     [selectedMonth]
@@ -404,6 +414,7 @@ export const CreditCardProvider = ({ children }) => {
     syncError,
     runSync,
     setOwner,
+    setEmiPlanOwner,
     setOwnerBulk,
     addOwner,
 
