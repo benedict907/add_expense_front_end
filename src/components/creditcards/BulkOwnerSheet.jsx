@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Modal from "../Modal";
+import WakingNote from "./WakingNote";
 import {
   useCreditCards,
   currency,
@@ -140,6 +141,8 @@ const BulkOwnerSheet = ({ open, onClose, cardId }) => {
             Payments, refunds and cashback are never assigned — they are not
             anyone&apos;s spending.
           </p>
+
+          <WakingNote show={Boolean(busy)} />
 
           {error && (
             <p className="mt-3 flex items-start gap-2 rounded-xl border border-coral/25 bg-coral/10 px-3 py-2 text-[12px] text-coral">

@@ -136,6 +136,12 @@ export const CreditCardProvider = ({ children }) => {
   const [syncResults, setSyncResults] = useState(null);
   const [syncError, setSyncError] = useState("");
 
+  // Pages load straight from Firebase, so nothing else would wake the backend
+  // until the first save. A failure here is reported by that save instead.
+  useEffect(() => {
+    api.wakeBackend().catch(() => {});
+  }, []);
+
   // ---------- live data ----------
 
   useEffect(() => {

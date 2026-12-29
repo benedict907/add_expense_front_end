@@ -1,4 +1,5 @@
 import React from "react";
+import WakingNote from "./WakingNote";
 import {
   useCreditCards,
   currency,
@@ -145,6 +146,8 @@ const SyncPanel = () => {
           )}
         </div>
       </div>
+
+      <WakingNote show={syncing} />
 
       {syncing && (
         <ol className="mt-4 space-y-1.5">
