@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import Modal from "../Modal";
+import WakingNote from "./WakingNote";
 import { useCreditCards, currencyExact } from "../../context/CreditCardContext";
 import { Check, Plus, Alert } from "../Icons";
 
@@ -138,6 +139,8 @@ const OwnerSheet = ({ txn = null, plan = null, open, onClose }) => {
           </span>
         </label>
       )}
+
+      <WakingNote show={Boolean(busy)} />
 
       {error && (
         <p className="mt-3 flex items-start gap-2 rounded-xl border border-coral/25 bg-coral/10 px-3 py-2 text-[12px] text-coral">
