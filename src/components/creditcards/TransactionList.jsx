@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import {
   useCreditCards,
   currencyExact,
@@ -16,13 +16,14 @@ import {
 } from "../../utils/cardLedger";
 import OwnerSheet from "./OwnerSheet";
 import BulkOwnerSheet from "./BulkOwnerSheet";
-import { Alert, Pencil, Layers } from "../Icons";
+import { Alert, ChevronDown, Pencil, Layers } from "../Icons";
 
 /**
  * Transactions for the selected month, with filters.
  *
- * Desktop gets a table; below `md` the same rows render as cards, because a
- * seven-column table is unusable on a phone. One dataset, two layouts — no
+ * Wide enough and it is a table; otherwise the same rows render as cards. That
+ * goes by the width of this list, not the screen: beside the dashboard sidebar
+ * the list can be narrow on a laptop too. One dataset, two layouts — no
  * horizontal scrolling either way.
  */
 
@@ -140,6 +141,16 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
   const [localCard, setLocalCard] = useState("ALL");
   const [editing, setEditing] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  const contentId = useId();
+
+  // Picking a person elsewhere on the page filters this list, so open it —
+  // otherwise that click would appear to do nothing.
+  const [prevOwnerFilter, setPrevOwnerFilter] = useState(ownerFilter);
+  if (ownerFilter !== prevOwnerFilter) {
+    setPrevOwnerFilter(ownerFilter);
+    if (ownerFilter) setExpanded(true);
+  }
 
   const activeCard = cardFilter ?? (localCard === "ALL" ? null : localCard);
 
@@ -189,14 +200,27 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
           screen — and a pinned element paints over the list beneath it, so the
           top transactions were permanently hidden. It sits at the head of the
           list instead, where it can't cover anything. */}
-      <div className="px-4 py-3 sm:px-6 sm:pt-5">
+      <div className={`px-4 pt-3 sm:px-6 sm:pt-5 ${expanded ? "pb-2.5" : "pb-3 sm:pb-5"}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="eyebrow">Transactions</p>
-            <p className="tnum mt-0.5 text-[11px] text-low">
-              {rows.length} shown · {currencyExact(shownTotal)} spend
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            className="group flex min-w-0 items-center gap-2.5 text-left"
+          >
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-low transition group-hover:text-hi ${
+                expanded ? "" : "-rotate-90"
+              }`}
+            />
+            <span className="min-w-0">
+              <span className="eyebrow block">Transactions</span>
+              <span className="tnum mt-0.5 block text-[11px] text-low">
+                {rows.length} shown · {currencyExact(shownTotal)} spend
+              </span>
+            </span>
+          </button>
 
           <div className="flex flex-wrap items-center gap-2">
             {unassignedCount > 0 && (
@@ -214,21 +238,27 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
             {unassignedCount > 0 && (
             <button
               type="button"
-              onClick={() => setUnassignedOnly((v) => !v)}
-              data-active={unassignedOnly}
+              onClick={() => {
+                // From collapsed, "show" always means show.
+                setUnassignedOnly(expanded ? !unassignedOnly : true);
+                setExpanded(true);
+              }}
+              data-active={unassignedOnly && expanded}
               className="chip border-amber/35 bg-amber/12 text-amber data-[active=true]:border-amber data-[active=true]:bg-amber/20 data-[active=true]:text-amber"
             >
               <Alert className="h-3.5 w-3.5" />
-              {unassignedOnly ? "Showing" : "Show"} unassigned ({unassignedCount})
+              {unassignedOnly && expanded ? "Showing" : "Show"} unassigned ({unassignedCount})
             </button>
             )}
           </div>
         </div>
+      </div>
 
+      <div id={contentId} hidden={!expanded} className="@container">
         {/* Wraps onto as many rows as it needs. The previous horizontal
             scroller squeezed the search box and hid the type filter off-screen
             on a phone. */}
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 px-4 pb-3 sm:px-6">
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -293,7 +323,6 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
             EMI only
           </button>
         </div>
-      </div>
 
       {rows.length === 0 ? (
         <p className="px-5 py-12 text-center text-[13px] text-low sm:px-6">
@@ -302,7 +331,7 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
       ) : (
         <>
           {/* ---------- mobile: cards ---------- */}
-          <ul className="space-y-2 px-4 pb-4 pt-3 md:hidden">
+          <ul className="space-y-2 px-4 pb-4 pt-3 @2xl:hidden">
             {rows.map((txn) => (
               <li key={txn.transactionId} className="well p-3">
                 <div className="flex items-start justify-between gap-2">
@@ -337,7 +366,7 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
           </ul>
 
           {/* ---------- desktop: table ---------- */}
-          <div className="hidden md:block">
+          <div className="hidden @2xl:block">
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr className="border-b border-white/6 text-left">
@@ -360,7 +389,9 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
                     <td className="tnum whitespace-nowrap px-3 py-2.5 pl-6 text-mid">
                       {shortDate(txn.transactionDate)}
                     </td>
-                    <td className="max-w-[22rem] px-3 py-2.5">
+                    {/* w-full + max-w-0: takes whatever the other columns leave and
+                        truncates, so a long merchant can't push Owner off the edge. */}
+                    <td className="w-full max-w-0 px-3 py-2.5">
                       <p className="truncate text-hi" title={txn.rawDescription}>
                         {txn.description}
                       </p>
@@ -392,6 +423,7 @@ const TransactionList = ({ ownerFilter, onOwnerFilterChange, cardFilter, showCar
           </div>
         </>
       )}
+      </div>
 
       <OwnerSheet txn={editing} open={Boolean(editing)} onClose={() => setEditing(null)} />
       <BulkOwnerSheet

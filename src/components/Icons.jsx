@@ -157,6 +157,12 @@ export const Logout = (p) => (
   </Svg>
 );
 
+export const ChevronDown = (p) => (
+  <Svg {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
+
 export const Pencil = (p) => (
   <Svg {...p}>
     <path d="M4 20.5h4L19.3 9.2a2.1 2.1 0 0 0 0-3l-1.5-1.5a2.1 2.1 0 0 0-3 0L3.5 16v4.5Z" />
