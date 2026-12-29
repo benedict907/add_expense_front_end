@@ -19,10 +19,17 @@ const fmtFull = (n) =>
  * Expense bars grow down-weighted in coral, income in mint, stacked per day.
  * Hovering (or tapping) a day pins a tooltip — the only interactive chart state.
  *
- * `dailyBudget` is what's left to spend per remaining day (money in, minus what
- * was spent before today, minus unpaid dues). Null hides the allowance panel.
+ * `dailyBudget` is what's left to spend per remaining day (bank balance at the
+ * start of today, minus unpaid dues). Null hides the allowance panel.
+ * `spentToday` is what left the bank today. Card swipes show in the bars but
+ * not here: they reach the allowance when the bill is paid.
  */
-const SpendChart = ({ expenses = [], dailyBudget = null, daysLeft = 0 }) => {
+const SpendChart = ({
+  expenses = [],
+  dailyBudget = null,
+  spentToday = 0,
+  daysLeft = 0,
+}) => {
   const [hover, setHover] = useState(null);
 
   const { days, max, todayIndex, monthTotal } = useMemo(() => {
@@ -62,9 +69,8 @@ const SpendChart = ({ expenses = [], dailyBudget = null, daysLeft = 0 }) => {
 
   const active = hover === null ? null : days[hover];
 
-  // Today's outflow measured against the per-day allowance.
+  // Today's bank spending measured against the per-day allowance.
   const hasBudget = dailyBudget !== null && Number.isFinite(dailyBudget);
-  const spentToday = days[todayIndex]?.out ?? 0;
   const leftToday = hasBudget ? dailyBudget - spentToday : 0;
   const overToday = hasBudget && leftToday < 0;
   const usedPct =
@@ -139,7 +145,7 @@ const SpendChart = ({ expenses = [], dailyBudget = null, daysLeft = 0 }) => {
           <p className="mt-2 text-[11px] text-low">
             {dailyBudget <= 0
               ? "Nothing left in the pot this month — every rupee counts."
-              : `${fmtFull(spentToday)} spent today of ${fmtFull(dailyBudget)}`}
+              : `${fmtFull(spentToday)} spent from bank today of ${fmtFull(dailyBudget)}`}
           </p>
         </div>
       )}

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useBudget } from "../context/BudgetContext";
-import { CATEGORIES, accountById } from "../constants";
+import { CATEGORIES } from "../constants";
 import MoneyInput, { toNumber } from "./MoneyInput";
 import Modal from "./Modal";
 import AnimatedNumber from "./AnimatedNumber";
@@ -13,7 +13,6 @@ import {
   TrendUp,
   TrendDown,
   Alert,
-  Card,
 } from "./Icons";
 
 const currency = (amount) =>
@@ -31,8 +30,6 @@ const SummaryCard = () => {
     totalIncome,
     spentOnCards,
     balance,
-    cardOutstanding,
-    outstandingByCard,
     categorySpending,
     budgets,
     setBudget,
@@ -70,10 +67,6 @@ const SummaryCard = () => {
 
   const positive = balance >= 0;
   const grossIncome = income + totalIncome;
-  // Cards you actually owe something on, biggest first.
-  const owedCards = Object.entries(outstandingByCard || {})
-    .filter(([, owed]) => Math.abs(owed) >= 1)
-    .sort((a, b) => b[1] - a[1]);
   // Share of income consumed — drives the hero meter.
   const burn = grossIncome > 0 ? Math.min((totalSpent / grossIncome) * 100, 100) : 0;
 
@@ -179,42 +172,6 @@ const SummaryCard = () => {
               </p>
             </div>
           </div>
-
-          {/* What the cards will come back for. Not spending — this money is
-              already counted above; it is a debt waiting for its bill. */}
-          {owedCards.length > 0 && (
-            <div className="well mt-2.5 p-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-1.5 text-amber">
-                  <Card className="h-3.5 w-3.5" />
-                  <span className="eyebrow text-amber/80">Owed on cards</span>
-                </div>
-                <span className="tnum text-lg font-medium text-hi">
-                  <AnimatedNumber value={cardOutstanding} format={currency} />
-                </span>
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {owedCards.map(([id, owed]) => {
-                  const { short, hue } = accountById(id);
-                  return (
-                    <span
-                      key={id}
-                      className="badge tnum"
-                      style={{
-                        color: hue,
-                        background: `color-mix(in srgb, ${hue} 12%, transparent)`,
-                      }}
-                    >
-                      {short} {currency(owed)}
-                    </span>
-                  );
-                })}
-              </div>
-              <p className="mt-2 text-[11px] text-low">
-                Already counted in money out. Log the bill payment when you settle it.
-              </p>
-            </div>
-          )}
         </div>
       </section>
 

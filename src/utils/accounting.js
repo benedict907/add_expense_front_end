@@ -18,7 +18,8 @@ import {
  *                   card bill payments do, on the day you pay them.
  *   cardOutstanding card spending not yet settled by a bill payment.
  *
- *   safeToSpend = bankBalance − cardOutstanding
+ * Safe-to-spend and the daily allowance follow bankBalance alone: a swipe
+ * reaches them when its bill is paid. cardOutstanding is never deducted.
  *
  * The rule that keeps this honest: paying a card bill is a *transfer*, not an
  * expense. It moves cash and clears debt, but it is not new spending — the
@@ -104,9 +105,8 @@ export function summarize(entries, { income = 0, dues = [], monthKey } = {}) {
   const paidCardDuesThisMonth = sum(
     paidCardDues.filter((due) => dueMonth(due) === month)
   );
-  // Unpaid dues are money already claimed, but a pending *card* due is money
-  // the outstanding is already holding back — ring-fencing it twice would
-  // shrink the daily allowance for one bill counted two ways.
+  // Unpaid dues are money already claimed. A pending *card* due is left out:
+  // card spending reaches the daily allowance only when the bill is paid.
   const pendingSpendDues = sum(
     dues.filter(
       (due) =>
@@ -173,7 +173,6 @@ export function summarize(entries, { income = 0, dues = [], monthKey } = {}) {
     bankBalance,
     outstandingByCard,
     cardOutstanding,
-    safeToSpend: bankBalance - cardOutstanding,
     categorySpending,
   };
 }

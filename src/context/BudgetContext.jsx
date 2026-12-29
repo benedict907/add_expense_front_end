@@ -222,8 +222,6 @@ export const BudgetProvider = ({ children }) => {
     billsPaid,
     bankBalance,
     outstandingByCard,
-    cardOutstanding,
-    safeToSpend,
     categorySpending,
   } = summarize(expenses, {
     income,
@@ -232,7 +230,7 @@ export const BudgetProvider = ({ children }) => {
   });
 
   // `balance` is what the dashboard leads with: the cash you hold. Card
-  // outstanding is shown separately and is not deducted from it.
+  // outstanding is not deducted from it.
   const balance = bankBalance;
 
   // Check if category is over budget
@@ -272,9 +270,7 @@ export const BudgetProvider = ({ children }) => {
     grossIncome,
     billsPaid,
     balance,
-    safeToSpend,
     bankBalance,
-    cardOutstanding,
     outstandingByCard,
     categorySpending,
     isOverBudget,

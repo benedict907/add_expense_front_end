@@ -12,6 +12,7 @@ import NextMonthDues from "../components/NextMonthDues";
 import SpendChart from "../components/SpendChart";
 import Reveal from "../components/Reveal";
 import AnimatedNumber from "../components/AnimatedNumber";
+import { isCardAccount } from "../constants";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { fetchDueData } from "../store/dueSlice";
 import {
@@ -41,8 +42,7 @@ const UpcomingDuesCount = () => {
 };
 
 const PulseStrip = () => {
-  const { totalSpent, spentOnCards, cardOutstanding, categorySpending } =
-    useBudget();
+  const { totalSpent, spentOnCards, categorySpending } = useBudget();
   const { dues } = useDues();
 
   const pending = dues.filter((d) => d.status !== "paid");
@@ -65,14 +65,6 @@ const PulseStrip = () => {
           : "this month",
     },
     {
-      label: "Owed on cards",
-      value: cardOutstanding,
-      format: currency0,
-      Icon: CardIcon,
-      hue: "var(--color-amber)",
-      sub: cardOutstanding > 0 ? "bill not yet paid" : "all settled",
-    },
-    {
       label: "Dues left",
       value: pendingTotal,
       format: currency0,
@@ -91,9 +83,13 @@ const PulseStrip = () => {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {stats.map(({ label, value, format, Icon, hue, sub }, i) => (
-        <Reveal key={label} delay={i * 70}>
+        <Reveal
+          key={label}
+          delay={i * 70}
+          className="last:col-span-2 lg:last:col-span-1"
+        >
           <div className="card card-hover h-full p-3.5 sm:p-4">
             <div className="flex items-center gap-2">
               <span
@@ -126,7 +122,7 @@ const isSameDay = (value, day) => {
 };
 
 const FlowCard = () => {
-  const { expenses, safeToSpend, pendingSpendDues } = useBudget();
+  const { expenses, bankBalance, pendingSpendDues } = useBudget();
 
   const now = new Date();
   const daysInMonth = new Date(
@@ -137,16 +133,22 @@ const FlowCard = () => {
   const daysLeft = daysInMonth - now.getDate() + 1; // today counts
 
   // Unpaid dues are money already claimed — ring-fence them before dividing up.
-  // Card dues are excluded: the outstanding inside safeToSpend is already
-  // holding that money back, and fencing it twice would halve the allowance.
+  // Card dues are excluded: a card bill counts on the day it is paid.
+  // Card swipes are left out of today's spend for the same reason — they have
+  // not touched the bank balance, so there is nothing to add back.
   const spentToday = expenses
-    .filter((e) => e.type === "expense" && isSameDay(e.date, now))
+    .filter(
+      (e) =>
+        e.type === "expense" &&
+        !isCardAccount(e.account) &&
+        isSameDay(e.date, now)
+    )
     .reduce((sum, e) => sum + (e.amount || 0), 0);
 
   // The pot as it stood at the start of today, spread across the days that
-  // remain. Built on safe-to-spend, so a card swipe eats into the allowance
-  // the day you make it rather than the day the bill lands.
-  const potBeforeToday = safeToSpend + spentToday - pendingSpendDues;
+  // remain. Built on the bank balance alone, so a card swipe eats into the
+  // allowance when its bill is paid, not on the day you make it.
+  const potBeforeToday = bankBalance + spentToday - pendingSpendDues;
   const dailyBudget = Math.max(potBeforeToday, 0) / daysLeft;
 
   return (
@@ -154,6 +156,7 @@ const FlowCard = () => {
       <SpendChart
         expenses={expenses}
         dailyBudget={dailyBudget}
+        spentToday={spentToday}
         daysLeft={daysLeft}
       />
     </section>
